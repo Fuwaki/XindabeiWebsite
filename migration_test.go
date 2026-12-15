@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"smartcar/internal/schema"
 	"smartcar/internal/testkit"
 	"smartcar/internal/web"
@@ -8,12 +9,21 @@ import (
 )
 
 func TestMigrationFromLegacy(t *testing.T) {
-	a := testkit.New(t)
+	a := testkit.Empty(t)
 	ctx := t.Context()
+	// The unversioned release predates the migration ledger and video tables.
+	for _, name := range []string{"0001_core", "0002_auth", "0003_forum", "0004_race"} {
+		sql, err := os.ReadFile("internal/schema/migrations/" + name + ".sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.DB.Exec(ctx, string(sql)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	seedUsers(t, a, 2)
-	if _, err := a.DB.Exec(ctx, `UPDATE permission_defaults SET allowed=false WHERE permission='tech.post';
- INSERT INTO forum_posts(board,author_id,title,body) VALUES('tech',2,'保留','旧数据');
- DROP TABLE smartcar_migrations`); err != nil {
+	if _, err := a.DB.Exec(ctx, `INSERT INTO permission_defaults(permission,allowed) VALUES('tech.post',false);
+ INSERT INTO forum_posts(board,author_id,title,body) VALUES('tech',2,'保留','旧数据')`); err != nil {
 		t.Fatal(err)
 	}
 	if err := schema.Check(ctx, a.DB, web.Defaults()); err != nil {
@@ -29,7 +39,7 @@ func TestMigrationFromLegacy(t *testing.T) {
 		}
 	}
 	if err := a.DB.QueryRow(ctx, `SELECT (SELECT count(*) FROM forum_posts WHERE title='保留')=1 AND
- (SELECT count(*) FROM smartcar_migrations)>=4 AND NOT has_permission(2,'tech.post')`).Scan(&ok); err != nil || !ok {
+ (SELECT count(*) FROM smartcar_migrations)>=8 AND NOT has_permission(2,'tech.post')`).Scan(&ok); err != nil || !ok {
 		t.Fatal("legacy data not preserved", err)
 	}
 	if _, err := a.DB.Exec(ctx, "UPDATE smartcar_migrations SET checksum='altered' WHERE version=1"); err != nil {

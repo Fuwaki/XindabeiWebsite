@@ -17,6 +17,7 @@ import (
 
 func TestForumFlow(t *testing.T) {
 	a := testkit.New(t)
+	a.ForumEnabled = true
 	a.Handler(Register)
 	routes := http.NewServeMux()
 	Register(a, routes)

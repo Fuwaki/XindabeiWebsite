@@ -66,7 +66,7 @@ func (h *Service) acquire(w http.ResponseWriter, r *http.Request) bool {
 	}
 }
 
-var afterLogin = regexp.MustCompile(`^/(?:tracks/[0-9]+/(?:signup|board)|(?:tech|docs)/new|races)$`)
+var afterLogin = regexp.MustCompile(`^/(?:tracks/[0-9]+/(?:signup|board|submit)|(?:tech|docs)/new|races|boards|submissions)$`)
 
 func (h *Service) login(w http.ResponseWriter, r *http.Request) {
 	if web.Current(r) != nil {

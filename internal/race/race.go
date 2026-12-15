@@ -23,13 +23,16 @@ type raceApp struct {
 	hub raceHub
 }
 type race struct {
-	ID             int64
-	Title, Details string
-	Start, End     time.Time
-	Min, Max       int
-	Fields         []string
-	Board          bool
-	Tracks         []raceTrack
+	ID                     int64
+	Title, Details         string
+	Start, End             time.Time
+	Min, Max               int
+	Fields                 []string
+	Board                  bool
+	SelfSubmit             bool
+	SubmitStart, SubmitEnd time.Time
+	SubmitLimit            int
+	Tracks                 []raceTrack
 }
 type raceTrack struct {
 	ID              int64
@@ -49,9 +52,11 @@ func (e race) Status() string {
 	}
 	return "报名结束"
 }
-func (e race) Begin() string  { return e.Start.In(web.China).Format("2006-01-02T15:04") }
-func (e race) Finish() string { return e.End.In(web.China).Format("2006-01-02T15:04") }
-func (e race) Extras() string { return strings.Join(e.Fields, "，") }
+func (e race) Begin() string        { return e.Start.In(web.China).Format("2006-01-02T15:04") }
+func (e race) Finish() string       { return e.End.In(web.China).Format("2006-01-02T15:04") }
+func (e race) Extras() string       { return strings.Join(e.Fields, "，") }
+func (e race) SubmitBegin() string  { return e.SubmitStart.In(web.China).Format("2006-01-02T15:04") }
+func (e race) SubmitFinish() string { return e.SubmitEnd.In(web.China).Format("2006-01-02T15:04") }
 
 func Register(a *web.App, mux *http.ServeMux) {
 	s := &raceApp{App: a}
@@ -66,7 +71,7 @@ func Register(a *web.App, mux *http.ServeMux) {
 				web.Fail(w, r, 403, "无此竞赛权限")
 				return
 			}
-			if r.Method == "POST" && !s.Allow(fmt.Sprintf("%s:%d", permission, u.ID), map[string]int{"race.signup": 15, "race.manage": 30, "race.entries": 120, "race.score": 180}[permission], time.Minute) {
+			if r.Method == "POST" && !s.Allow(fmt.Sprintf("%s:%d", permission, u.ID), map[string]int{"race.signup": 15, "race.manage": 30, "race.entries": 120, "race.score": 180, "race.submit": 20}[permission], time.Minute) {
 				web.Fail(w, r, 429, "操作频繁，请稍后再试")
 				return
 			}
@@ -74,6 +79,7 @@ func Register(a *web.App, mux *http.ServeMux) {
 		})
 	}
 	route("GET /races", "race.read", s.list)
+	route("GET /boards", "race.board", s.boards)
 	for _, path := range []string{"/races/new", "/races/{id}/edit"} {
 		route("GET "+path, "race.manage", s.edit)
 		route("POST "+path, "race.manage", s.save)
@@ -85,6 +91,9 @@ func Register(a *web.App, mux *http.ServeMux) {
 	route("POST /tracks/{id}/entries", "race.entries", s.change(s.decide))
 	route("GET /tracks/{id}/score", "race.score", s.roster)
 	route("POST /tracks/{id}/score", "race.score", s.change(s.score))
+	route("GET /submissions", "race.submit", s.submissions)
+	route("GET /tracks/{id}/submit", "race.submit", s.submitPage)
+	route("POST /tracks/{id}/submit", "race.submit", s.change(s.submit))
 	route("GET /tracks/{id}/board", "race.board", s.board)
 	route("GET /tracks/{id}/events", "race.board", s.events)
 }
@@ -118,24 +127,25 @@ func raceError(w http.ResponseWriter, r *http.Request, err error) {
 type raceMine struct {
 	TrackID                        int64
 	Title, Track, Team, Withdrawal string
-	Captain, Board                 bool
+	Captain, Board, SelfSubmit     bool
 }
 type raceList struct {
+	Notices    []notice
 	Mine       []raceMine
 	Races      []*race
 	Prev, Next int
 }
 
-const raceCols = "r.id,r.title,r.details,r.reg_start,r.reg_end,r.minimum,r.maximum,r.fields,r.board"
+const raceCols = "r.id,r.title,r.details,r.reg_start,r.reg_end,r.minimum,r.maximum,r.fields,r.board,r.self_submit,coalesce(r.submit_start,r.reg_start),coalesce(r.submit_end,r.reg_end),r.submit_limit"
 
 func (e *race) dest() []any {
-	return []any{&e.ID, &e.Title, &e.Details, &e.Start, &e.End, &e.Min, &e.Max, &e.Fields, &e.Board}
+	return []any{&e.ID, &e.Title, &e.Details, &e.Start, &e.End, &e.Min, &e.Max, &e.Fields, &e.Board, &e.SelfSubmit, &e.SubmitStart, &e.SubmitEnd, &e.SubmitLimit}
 }
 func (s *raceApp) list(w http.ResponseWriter, r *http.Request) {
 	var d raceList
 	ctx := r.Context()
 	if u := web.Current(r); u != nil {
-		rows, err := s.DB.Query(ctx, `SELECT t.id,r.title,t.name,g.name,m.withdrawal,m.position=1,r.board
+		rows, err := s.DB.Query(ctx, `SELECT t.id,r.title,t.name,g.name,m.withdrawal,m.position=1,r.board,r.self_submit
   FROM race_members m JOIN race_teams g ON g.id=m.team_id JOIN race_tracks t ON t.id=m.track_id JOIN races r ON r.id=t.race_id
   WHERE user_id=$1 ORDER BY r.reg_end DESC,t.id`, u.ID)
 		if err == nil {
@@ -184,12 +194,19 @@ func (s *raceApp) list(w http.ResponseWriter, r *http.Request) {
 		raceError(w, r, rows.Err())
 		return
 	}
-	s.Render(w, r, "races", "校赛报名", "races", d)
+	if u := web.Current(r); u == nil || u.Can("docs.read") {
+		d.Notices, err = notices(ctx, s.DB)
+		if err != nil {
+			raceError(w, r, err)
+			return
+		}
+	}
+	s.Render(w, r, "races", "竞赛报名", "races", d)
 }
 
 func (s *raceApp) edit(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
-	e := race{Start: now, End: now.AddDate(0, 0, 14), Min: 1, Max: 3, Board: true, Tracks: []raceTrack{{Unit: "s", Asc: true}}}
+	e := race{Start: now, End: now.AddDate(0, 0, 14), Min: 1, Max: 3, Board: true, SubmitStart: now, SubmitEnd: now.AddDate(0, 0, 14), SubmitLimit: 3, Tracks: []raceTrack{{Unit: "s", Asc: true}}}
 	if r.PathValue("id") != "" {
 		ctx := r.Context()
 		err := s.DB.QueryRow(ctx, "SELECT "+raceCols+" FROM races r WHERE r.id=$1", raceID(r.PathValue("id"))).Scan(e.dest()...)
@@ -218,6 +235,16 @@ func raceForm(r *http.Request) (race, error) {
 	e.End, _ = time.ParseInLocation("2006-01-02T15:04", get("end"), web.China)
 	if !raceText(e.Title, 80) || utf8.RuneCountInString(e.Details) > 2000 || e.Start.IsZero() || !e.End.After(e.Start) {
 		return e, raceProblem("检查比赛名称、说明和报名时间")
+	}
+	e.SelfSubmit = get("self_submit") == "on"
+	e.SubmitStart, _ = time.ParseInLocation("2006-01-02T15:04", get("submit_start"), web.China)
+	e.SubmitEnd, _ = time.ParseInLocation("2006-01-02T15:04", get("submit_end"), web.China)
+	e.SubmitLimit = int(raceID(get("submit_limit")))
+	if e.SubmitStart.IsZero() || !e.SubmitEnd.After(e.SubmitStart) || e.SubmitLimit < 1 || e.SubmitLimit > 20 {
+		if e.SelfSubmit {
+			return e, raceProblem("请设置有效的成绩提交时段和每队提交次数（1–20 次）")
+		}
+		e.SubmitStart, e.SubmitEnd, e.SubmitLimit = e.Start, e.End, 3
 	}
 	if e.ID != 0 {
 		return e, nil
@@ -283,6 +310,9 @@ func (s *raceApp) save(w http.ResponseWriter, r *http.Request) {
 				changed, err = pgx.CollectRows(rows, pgx.RowTo[int64])
 			}
 		}
+	}
+	if err == nil {
+		_, err = tx.Exec(ctx, "UPDATE races SET self_submit=$1, submit_start=$2, submit_end=$3, submit_limit=$4 WHERE id=$5", e.SelfSubmit, e.SubmitStart, e.SubmitEnd, e.SubmitLimit, e.ID)
 	}
 	if err == nil {
 		err = tx.Commit(ctx)

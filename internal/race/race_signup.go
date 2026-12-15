@@ -15,12 +15,14 @@ import (
 )
 
 type racePage struct {
-	Race    race
-	Track   raceTrack
-	Slots   []int
-	Entries []raceEntry
-	Rows    []raceRow
-	Scoring bool
+	Race       race
+	Track      raceTrack
+	Slots      []int
+	Entries    []raceEntry
+	Rows       []raceRow
+	Scoring    bool
+	History    []attempt
+	Prev, Next int
 }
 
 func (s *raceApp) signup(w http.ResponseWriter, r *http.Request) {
@@ -63,7 +65,7 @@ func (s *raceApp) change(fn raceChange) http.HandlerFunc {
 		if err == nil && id != 0 {
 			_, err = tx.Exec(ctx, "UPDATE race_tracks SET revision=revision+1 WHERE id=$1", t.ID)
 			if err == nil && e.Board {
-				event, err = raceDelta(ctx, tx, t, id, strings.HasSuffix(r.URL.Path, "/score"))
+				event, err = raceDelta(ctx, tx, t, id, strings.HasSuffix(r.URL.Path, "/score") || strings.HasSuffix(r.URL.Path, "/submit"))
 			}
 		}
 		if err == nil {
@@ -79,9 +81,9 @@ func (s *raceApp) change(fn raceChange) http.HandlerFunc {
 		if e.Board && id != 0 {
 			s.hub.publish(t.ID, event)
 		}
-		s.Audit(r, r.Pattern, fmt.Sprintf("track=%d team=%d member=%d approved=%t", t.ID, id, raceID(r.PostFormValue("user")), r.PostFormValue("decision") == "approve" && strings.HasSuffix(r.URL.Path, "entries")))
+		s.Audit(r, r.Pattern, fmt.Sprintf("track=%d team=%d member=%d approved=%t submission=%d restore=%t", t.ID, id, raceID(r.PostFormValue("user")), r.PostFormValue("decision") == "approve" && strings.HasSuffix(r.URL.Path, "entries"), raceID(r.PostFormValue("submission")), r.PostFormValue("decision") == "restore"))
 		dst := "/races"
-		if strings.HasSuffix(r.URL.Path, "/score") || strings.HasSuffix(r.URL.Path, "/entries") {
+		if strings.HasSuffix(r.URL.Path, "/score") || strings.HasSuffix(r.URL.Path, "/entries") || strings.HasSuffix(r.URL.Path, "/submit") {
 			dst = r.URL.Path
 		}
 		http.Redirect(w, r, dst, 303)
@@ -160,9 +162,9 @@ func (s *raceApp) register(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int
 		}
 		recipients = append(recipients, email)
 	}
-	body := fmt.Sprintf("你已加入“%s”，成功报名%s · %s。\n如非本人同意，请在校赛报名页申请退出。\n%s/races", team, e.Title, t.Name, s.Origin)
+	body := fmt.Sprintf("你已加入“%s”，成功报名%s · %s。\n如非本人同意，请在竞赛报名页申请退出。\n%s/races", team, e.Title, t.Name, s.Origin)
 	for _, email := range recipients {
-		if err = outbox.Enqueue(ctx, tx, email, "校赛报名成功", body); err != nil {
+		if err = outbox.Enqueue(ctx, tx, email, "竞赛报名成功", body); err != nil {
 			return 0, err
 		}
 	}
@@ -206,12 +208,15 @@ func (s *raceApp) decide(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int64
 var raceNumber = regexp.MustCompile(`^-?[0-9]{1,9}([.][0-9]{1,3})?$`)
 
 func (s *raceApp) score(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int64, error) {
+	if r.PostFormValue("submission") != "" {
+		return s.moderateSubmission(r, tx, t)
+	}
 	id := raceID(r.PostFormValue("team"))
 	score := strings.TrimSpace(r.PostFormValue("score"))
 	if score != "" && !raceNumber.MatchString(score) {
 		return 0, raceProblem("成绩最多 9 位整数、3 位小数")
 	}
-	cmd, err := tx.Exec(r.Context(), "UPDATE race_teams SET score=nullif($1,'')::numeric WHERE id=$2 AND track_id=$3", score, id, t.ID)
+	cmd, err := tx.Exec(r.Context(), "UPDATE race_teams SET score=nullif($1,'')::numeric,manual_score=nullif($1,'')::numeric,manual_at=clock_timestamp(),current_submission=NULL WHERE id=$2 AND track_id=$3", score, id, t.ID)
 	if err == nil && cmd.RowsAffected() != 1 {
 		err = raceProblem("队伍不存在")
 	}
@@ -264,6 +269,12 @@ func (s *raceApp) roster(w http.ResponseWriter, r *http.Request) {
 	if rows.Err() != nil {
 		raceError(w, r, rows.Err())
 		return
+	}
+	if d.Scoring {
+		if err = s.history(ctx, &d, int(raceID(r.URL.Query().Get("p")))); err != nil {
+			raceError(w, r, err)
+			return
+		}
 	}
 	s.Render(w, r, "race_roster", "参赛队伍", "races", d)
 }

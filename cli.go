@@ -31,7 +31,7 @@ func readConfig(path string) error {
 			return fmt.Errorf("配置文件第 %d 行应为 KEY=value，请将连接串特殊字符做 URL 编码", i+1)
 		}
 		switch key {
-		case "DATABASE_URL", "ORIGIN", "APP_SECRET", "LISTEN":
+		case "DATABASE_URL", "ORIGIN", "APP_SECRET", "LISTEN", "FORUM_ENABLED", "VIDEO_DIR", "VIDEO_QUOTA_MIB", "S3_ENDPOINT", "S3_STYLE", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY", "S3_SECRET_KEY":
 			if _, exists := os.LookupEnv(key); !exists {
 				if err := os.Setenv(key, val); err != nil {
 					return err

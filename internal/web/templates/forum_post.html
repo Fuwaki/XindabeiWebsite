@@ -2,13 +2,14 @@
 {{$b:=.Data}}{{$t:=$b.Topic}}
 <div class="spread"><a href="/{{$b.Code}}">‹ {{$b.Title}}</a>{{if $b.Moderate}}<a href="/{{$b.Code}}?view=review">待审核</a>{{end}}</div>
 <section class="panel stack forum-topic">
-<h1>{{if $t.Pinned}}<span class="badge">置顶</span> {{end}}{{$t.Title}}</h1>
+<h1>{{if $t.Pinned}}<span class="badge">置顶</span> {{end}}{{if $t.Announcement}}<span class="badge">通知公告</span> {{end}}{{$t.Title}}</h1>
 <div class="muted small">{{$t.Nickname}} · {{timefmt $t.Created}}</div>
 {{if $t.Pending}}<div class="notice">待审核</div>{{end}}
 <div class="forum-body">{{$t.Body}}</div>
 {{range $t.Images}}
 <a href="/{{$b.Code}}/p/{{$t.ID}}/image/{{.}}" class="forum-image" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="/{{$b.Code}}/p/{{$t.ID}}/image/{{.}}?preview=1" alt="配图 {{.}}"></a>
 {{end}}
+{{if or forumEnabled $b.Moderate $b.Pin $b.Manage (and $b.Post (eq $b.UID $t.Author))}}
 <form class="row forum-act" method="post" action="/{{$b.Code}}/p/{{$t.ID}}/action">
 {{template "csrf" .}}
 {{if $t.Pending}}
@@ -19,16 +20,17 @@
 {{else}}
 {{if $b.Like}}
 {{if $t.Liked}}<button name="op" value="unlike">已赞 · {{$t.Likes}}</button>{{else}}<button name="op" value="like">点赞 · {{$t.Likes}}</button>{{end}}
-{{else}}<span class="muted small">{{$t.Likes}} 赞</span>{{end}}
+{{else if forumEnabled}}<span class="muted small">{{$t.Likes}} 赞</span>{{end}}
 {{if $b.Comment}}<a href="#reply">回复</a>{{end}}
 {{if $b.Pin}}{{if $t.Pinned}}<button name="op" value="unpin">取消置顶</button>{{else}}<button name="op" value="pin">置顶</button>{{end}}{{end}}
 {{end}}
 {{if or $b.Manage (and $b.Post (eq $b.UID $t.Author))}}
-<details><summary>删除</summary><button class="danger" name="op" value="delete">确认删除主题及全部回复</button></details>
+<details><summary>删除</summary><button class="danger" name="op" value="delete">确认删除{{if forumEnabled}}主题及全部回复{{else}}此内容{{end}}</button></details>
 {{end}}
 </form>
+{{end}}
 </section>
-{{if not $t.Pending}}
+{{if and forumEnabled (not $t.Pending)}}
 <h2>{{$t.Replies}} 条回复</h2>
 {{if $b.Items}}
 <section class="panel list">

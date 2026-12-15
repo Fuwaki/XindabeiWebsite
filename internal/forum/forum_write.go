@@ -19,7 +19,15 @@ func (a *handler) forumCompose(w http.ResponseWriter, r *http.Request, b *forumB
 		forumForbidden(w, r)
 		return
 	}
-	a.Render(w, r, "forum_new", "发布主题", b.Code, b)
+	title := "发布主题"
+	if !a.ForumEnabled {
+		title = "发布资料"
+	}
+	if b.Announce && r.URL.Query().Get("announcement") == "1" {
+		title = "发布通知公告"
+		b.Topic.Announcement = true
+	}
+	a.Render(w, r, "forum_new", title, b.Code, b)
 }
 
 var errForumQuota = errors.New("图片空间不足或已达到今日上传限额")
@@ -67,6 +75,19 @@ func forumSaveImages(ctx context.Context, tx pgx.Tx, id, author int64, images []
 func (a *handler) forumCreate(w http.ResponseWriter, r *http.Request, b *forumBoard) {
 	ctx := r.Context()
 	reply := r.PathValue("id") != ""
+	var announcement bool
+	switch r.PostFormValue("announcement") {
+	case "1", "true", "on":
+		announcement = true
+	case "", "0", "false":
+	default:
+		web.Fail(w, r, 400, "公告选项无效")
+		return
+	}
+	if announcement && (!b.Announce || reply) {
+		forumForbidden(w, r)
+		return
+	}
 	if (reply && !b.Comment) || (!reply && !b.Post) {
 		forumForbidden(w, r)
 		return
@@ -124,8 +145,8 @@ func (a *handler) forumCreate(w http.ResponseWriter, r *http.Request, b *forumBo
 		}
 	}
 	var id int64
-	err = tx.QueryRow(ctx, `INSERT INTO forum_posts(board,author_id,parent_id,title,body,pending)
- VALUES($1,$2,nullif($3::bigint,0),$4,$5,$6) RETURNING id`, b.Code, b.UID, parent, title, body, pending).Scan(&id)
+	err = tx.QueryRow(ctx, `INSERT INTO forum_posts(board,author_id,parent_id,title,body,pending,announcement)
+ VALUES($1,$2,nullif($3::bigint,0),$4,$5,$6,$7) RETURNING id`, b.Code, b.UID, parent, title, body, pending, announcement).Scan(&id)
 	if err == nil {
 		err = forumSaveImages(ctx, tx, id, b.UID, images)
 	}
@@ -164,6 +185,10 @@ func (a *handler) forumAction(w http.ResponseWriter, r *http.Request, b *forumBo
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	ctx := r.Context()
 	op := r.PostFormValue("op")
+	if !a.ForumEnabled && (op == "like" || op == "unlike" || !(b.Post || b.Manage || b.Moderate || b.Pin)) {
+		forumForbidden(w, r)
+		return
+	}
 	if !a.Allow(fmt.Sprintf("forumAct:%d", b.UID), 100, time.Minute) {
 		web.Fail(w, r, 429, "操作过于频繁，请稍后再试")
 		return
@@ -180,6 +205,10 @@ func (a *handler) forumAction(w http.ResponseWriter, r *http.Request, b *forumBo
  WHERE id=$1 AND board=$2 FOR UPDATE`, id, b.Code).Scan(&parent, &author, &pending, &pinned)
 	if err != nil {
 		forumError(w, r, err)
+		return
+	}
+	if !a.ForumEnabled && parent != 0 {
+		forumForbidden(w, r)
 		return
 	}
 	switch op {

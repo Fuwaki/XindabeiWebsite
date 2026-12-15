@@ -44,7 +44,7 @@ func Register(app *web.App, m *http.ServeMux) {
 	wrap := func(pattern string, h http.HandlerFunc, keys ...string) {
 		m.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			u := web.Current(r)
-			if web.Staff(u) && len(keys) == 0 {
+			if a.Staff(u) && len(keys) == 0 {
 				h(w, r)
 				return
 			}
@@ -195,6 +195,25 @@ func (a *handler) userSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, p := range web.Permissions {
+			if !a.PermissionActive(p.Key, x.Role) {
+				if r.Method == "POST" && r.PostFormValue("action") == "permissions" && r.PostForm.Has(p.Key) {
+					web.Fail(w, r, 403, "当前模式下无法修改该权限")
+					return
+				}
+				continue
+			}
+			if !a.ForumEnabled {
+				switch p.Key {
+				case "docs.post":
+					p.Name = "发布资料与公告"
+				case "docs.manage":
+					p.Name = "删除资料与公告"
+				case "docs.moderate":
+					p.Name = "审核资料与公告"
+				case "forum.words":
+					p.Group = "教程资料"
+				}
+			}
 			if (d.Defaults || !root) && !p.Default {
 				continue
 			}

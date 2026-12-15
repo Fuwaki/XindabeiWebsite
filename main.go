@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	_ "time/tzdata"
@@ -24,13 +25,14 @@ import (
 	"smartcar/internal/forum"
 	"smartcar/internal/race"
 	"smartcar/internal/schema"
+	"smartcar/internal/video"
 	"smartcar/internal/web"
 )
 
 var version = "dev"
 
 func routes(a *web.App) http.Handler {
-	return a.Handler(accounts.Register, forum.Register, race.Register, admin.Register)
+	return a.Handler(accounts.Register, forum.Register, race.Register, admin.Register, video.Register)
 }
 
 func main() {
@@ -104,6 +106,9 @@ func main() {
 		log.Fatal("LISTEN 请使用回环地址")
 	}
 
+	if err := configureFeatures(a); err != nil {
+		log.Fatal(err)
+	}
 	handler := routes(a)
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
@@ -133,6 +138,9 @@ func main() {
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
 	go accounts.New(a).MailWorker(ctx)
+	var workers sync.WaitGroup
+	workers.Go(func() { video.Cleanup(ctx, a) })
+	workers.Go(func() { video.CleanRemote(ctx, a) })
 	done := make(chan struct{})
 	go func() {
 		<-ctx.Done()
@@ -146,6 +154,7 @@ func main() {
 		log.Fatal(err)
 	}
 	<-done
+	workers.Wait()
 }
 
 func probe(addr string, ready bool) error {

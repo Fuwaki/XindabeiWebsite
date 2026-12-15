@@ -15,6 +15,16 @@ import (
 
 func New(t *testing.T) *web.App {
 	t.Helper()
+	a := Empty(t)
+	if err := schema.Apply(t.Context(), a.DB, web.Defaults()); err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+// Empty creates an isolated, unversioned schema for migration tests.
+func Empty(t *testing.T) *web.App {
+	t.Helper()
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
 		t.Skip("set TEST_DATABASE_URL to run PostgreSQL integration tests")
@@ -44,8 +54,5 @@ func New(t *testing.T) *web.App {
 	})
 	a := &web.App{DB: db, Secret: make([]byte, 32), Origin: "http://localhost"}
 	rand.Read(a.Secret)
-	if err = schema.Apply(ctx, a.DB, web.Defaults()); err != nil {
-		t.Fatal(err)
-	}
 	return a
 }

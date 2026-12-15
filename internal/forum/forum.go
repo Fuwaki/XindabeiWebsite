@@ -20,23 +20,23 @@ import (
 const forumPageSize = 20
 
 type forumTopic struct {
-	ID, Parent, Author     int64
-	Title, Body, Nickname  string
-	Created, Bumped        time.Time
-	Pending, Pinned, Liked bool
-	Likes, Replies         int
-	Images                 []int
+	ID, Parent, Author                   int64
+	Title, Body, Nickname                string
+	Created, Bumped                      time.Time
+	Pending, Pinned, Announcement, Liked bool
+	Likes, Replies                       int
+	Images                               []int
 }
 
 type forumBoard struct {
-	Code, Title                                        string
-	UID                                                int64
-	Post, Comment, Upload, Like, Moderate, Pin, Manage bool
-	View, Query                                        string
-	Pinned, Items                                      []forumTopic
-	Topic                                              forumTopic
-	Prev, Next                                         string
-	Page                                               int
+	Code, Title                                                  string
+	UID                                                          int64
+	Post, Comment, Upload, Like, Moderate, Pin, Manage, Announce bool
+	View, Query                                                  string
+	Pinned, Items                                                []forumTopic
+	Topic                                                        forumTopic
+	Prev, Next                                                   string
+	Page                                                         int
 }
 
 type handler struct{ *web.App }
@@ -44,19 +44,26 @@ type handler struct{ *web.App }
 func Register(app *web.App, mux *http.ServeMux) {
 	a := &handler{app}
 	for code, title := range map[string]string{"tech": "技术交流", "docs": "教程资料"} {
+		if code == "tech" && !a.ForumEnabled {
+			continue
+		}
 		handle := func(route string, fn func(http.ResponseWriter, *http.Request, *forumBoard)) {
 			method, suffix, _ := strings.Cut(route, " ")
 			mux.HandleFunc(method+" /"+code+suffix, func(w http.ResponseWriter, r *http.Request) {
 				b := &forumBoard{Code: code, Title: title}
 				u := web.Current(r)
 				if u != nil {
-					can := func(p string) bool { return u.Can(code + "." + p) }
+					can := func(p string) bool {
+						key := code + "." + p
+						return a.PermissionActive(key, u.Role) && u.Can(key)
+					}
 					if !can("read") {
 						forumForbidden(w, r)
 						return
 					}
 					b.UID = u.ID
 					b.Post, b.Comment, b.Upload, b.Like = can("post"), can("comment"), can("upload"), can("like")
+					b.Announce = b.Post && code == "docs" && (u.Role == "root" || u.Role == "admin")
 					b.Moderate, b.Pin, b.Manage = can("moderate"), can("pin"), can("manage")
 				} else if method == "POST" {
 					forumForbidden(w, r)
@@ -119,7 +126,7 @@ func forumError(w http.ResponseWriter, r *http.Request, err error) {
 const forumColumns = `
  SELECT p.id,coalesce(p.parent_id,0),p.author_id,
  CASE WHEN p.parent_id IS NULL THEN p.title ELSE t.title END, %s,u.nickname,
- p.created_at,p.bumped_at,p.pending,p.pin IS NOT NULL,
+ p.created_at,p.bumped_at,p.pending,p.pin IS NOT NULL,p.announcement,
  EXISTS(SELECT 1 FROM forum_likes WHERE post_id=p.id AND user_id=$2),
  (SELECT count(*) FROM forum_likes WHERE post_id=p.id),
  (SELECT count(*) FROM forum_posts WHERE parent_id=p.id AND NOT pending),
@@ -128,6 +135,9 @@ const forumColumns = `
  WHERE p.board=$1 AND `
 
 func (a *handler) forumRows(r *http.Request, b *forumBoard, body, where string, extra ...any) ([]forumTopic, error) {
+	if !a.ForumEnabled {
+		where = "p.parent_id IS NULL AND " + where
+	}
 	args := append([]any{b.Code, b.UID}, extra...)
 	rows, err := a.DB.Query(r.Context(), fmt.Sprintf(forumColumns, body)+where, args...)
 	if err != nil {
@@ -154,8 +164,14 @@ func (a *handler) forumList(w http.ResponseWriter, r *http.Request, b *forumBoar
 			return
 		}
 		where, sort, body = "p.pending", "p.id DESC", "left(p.body,180)"
+	case "announcements":
+		if b.Code != "docs" {
+			web.Fail(w, r, 404, "页面不存在")
+			return
+		}
+		where, sort = "p.announcement AND NOT p.pending", "p.created_at DESC,p.id DESC"
 	case "mine":
-		if b.UID == 0 {
+		if b.UID == 0 || !a.ForumEnabled && !b.Post {
 			forumForbidden(w, r)
 			return
 		}
@@ -204,6 +220,10 @@ func (a *handler) forumDetail(w http.ResponseWriter, r *http.Request, b *forumBo
 		return
 	}
 	b.Topic = rows[0]
+	if !a.ForumEnabled {
+		a.Render(w, r, "forum_post", b.Topic.Title, b.Code, b)
+		return
+	}
 	if b.Topic.Parent != 0 {
 		a.forumRedirect(w, r, b, id, b.Topic.Parent)
 		return
@@ -270,7 +290,7 @@ func forumValid(s string, n int) bool {
 }
 
 func (a *handler) forumWords(w http.ResponseWriter, r *http.Request) {
-	if !web.Current(r).Can("forum.words") {
+	if u := web.Current(r); !u.Can("forum.words") || !a.PermissionActive("forum.words", u.Role) {
 		forumForbidden(w, r)
 		return
 	}

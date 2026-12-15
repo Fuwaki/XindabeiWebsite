@@ -1,11 +1,13 @@
 [Unit]
-Description=湖南科技大学 · 信息学院创新中心论坛
+Description=湖南科技大学 · 信息学院智能车竞赛系统
 Wants=network-online.target
 After=network-online.target postgresql.service
 
 [Service]
 Type=simple
 DynamicUser=yes
+StateDirectory=smartcar
+StateDirectoryMode=0700
 EnvironmentFile=/etc/smartcar/config.env
 Environment=GOMEMLIMIT=172MiB GOMAXPROCS=2
 ExecStart=/usr/local/bin/smartcar

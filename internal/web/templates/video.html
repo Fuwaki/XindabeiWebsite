@@ -1,0 +1,19 @@
+{{define "video_settings"}}{{template "head" .}}
+<section class="panel stack auth-wide">
+<div class="spread"><h1>视频设置</h1><a href="/admin">管理后台</a></div>
+{{if .Data.Saved}}<p role="status" class="notice">设置已保存</p>{{end}}
+{{if not .Data.Tools}}<p class="error">服务器缺少 FFmpeg 或 ffprobe，暂时无法处理视频。</p>{{end}}
+<form method="post" class="stack">{{template "csrf" .}}
+<div class="auth-fields">
+<label>压缩码率上限（Mbps）<input type="number" name="mbps" required min="0.3" max="5" step="0.1" value="{{.Data.Mbps}}"></label>
+<label>视频时长上限（秒）<input type="number" name="seconds" required min="1" max="300" value="{{.Data.Seconds}}"></label>
+</div>
+<small>最高 5 Mbps，最长 300 秒。只影响新处理的视频。</small>
+{{if and (eq .Data.Storage "s3") (not .Data.S3)}}<div class="error">当前对象存储缺少服务器配置，请恢复配置或切换到本地存储。</div>{{end}}
+<label>成片存储<select name="storage">
+<option value="local">服务器本地</option>
+<option value="s3" {{if eq .Data.Storage "s3"}}selected{{end}} {{if not .Data.S3}}disabled{{end}}>S3 兼容对象存储</option>
+</select></label>
+{{if not .Data.S3}}<small>启用对象存储需在配置文件中填写 S3_ENDPOINT、S3_BUCKET、S3_REGION、S3_STYLE、S3_ACCESS_KEY、S3_SECRET_KEY 并重启服务。</small>{{else}}<small>选用对象存储时将测试读写和删除权限。切换不会迁移旧视频。</small>{{end}}
+<div><button class="primary">保存设置</button></div>
+</form></section>{{template "foot" .}}{{end}}

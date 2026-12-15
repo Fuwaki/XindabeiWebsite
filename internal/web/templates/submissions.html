@@ -1,0 +1,40 @@
+{{define "submissions"}}{{template "head" .}}
+<div class="spread"><h1>成绩提交</h1><a href="/races">竞赛报名</a></div>
+{{range .Data}}
+<section class="panel stack">
+<div class="spread"><h2>{{.Title}} · {{.Track}}</h2><span class="badge">{{.Status}}</span></div>
+<div class="small muted">{{timefmt .Start}} 至 {{timefmt .End}}</div>
+<div class="spread"><span><strong>{{.Team}}</strong> · 已提交 {{.Attempts}} / {{.Limit}} 次{{if .Score}} · 当前成绩 {{.Score}} {{.Unit}}{{end}}</span>
+<div class="actions">{{if and .Board (can $.User "race.board")}}<a href="/tracks/{{.TrackID}}/board">实时排行榜</a>{{end}}
+<a class="btn{{if .Allowed}} primary{{end}}" href="/tracks/{{.TrackID}}/submit">{{if .Allowed}}提交成绩{{else}}查看记录{{end}}</a></div></div>
+</section>
+{{else}}<div class="empty panel">暂无已报名的无裁判赛道</div>{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "submission"}}{{template "head" .}}
+<div class="spread"><a href="/submissions">‹ 成绩提交</a>{{if and .Data.Board (can .User "race.board")}}<a href="/tracks/{{.Data.TrackID}}/board">实时排行榜</a>{{end}}</div>
+<section class="stack panel">
+{{with .Data}}
+<div class="spread"><h1>{{.Title}} · {{.Track}}</h1><span class="badge">{{.Status}}</span></div>
+<div><strong>{{.Team}}</strong> · 已提交 {{.Attempts}} / {{.Limit}} 次{{if .Score}} · 当前成绩 {{.Score}} {{.Unit}}{{end}}</div>
+<div class="small muted">{{timefmt .Start}} 至 {{timefmt .End}}</div>
+{{if .Allowed}}
+<form method="post" class="stack">
+{{template "csrf" $}}<input type="hidden" name="team" value="{{.ID}}">
+<label>现场计时系统显示的成绩（{{.Unit}}）<input name="score" type="number" inputmode="decimal" required min="0" step="0.001" max="999999999.999"></label>
+<div data-video="{{.ID}}" data-ready="{{.VideoID}}" data-pending="{{.Pending}}" data-kbps="{{.Kbps}}" data-seconds="{{.Seconds}}"></div>
+<noscript>上传视频需要启用 JavaScript。</noscript>
+<small>请拍清完整比赛过程和计时读数。提交后以最新一次有效成绩为准，榜单开放时有查看权限的用户可观看对应视频。</small>
+<button type="submit" class="primary">提交成绩</button>
+</form>
+<script defer src="{{asset "video.js"}}"></script>
+{{end}}
+{{end}}
+</section>
+{{if .Data.History}}<section class="stack panel"><h2>本队提交记录</h2>
+{{range .Data.History}}<div class="spread race-line">
+<div><strong>{{.Score}} {{$.Data.Unit}}</strong> {{if .Current}}<span class="badge">当前成绩</span>{{else if not .Valid}}<span class="muted">已作废</span>{{end}}
+<div class="small muted">{{.Name}} · {{timefmt .At}}</div></div>
+<a target="_blank" rel="noopener" href="/videos/{{.Video}}">查看视频</a></div>{{end}}
+</section>{{end}}
+{{template "foot" .}}{{end}}

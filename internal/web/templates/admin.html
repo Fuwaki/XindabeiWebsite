@@ -1,16 +1,24 @@
 {{define "admin"}}{{template "head" .}}
 <h1>管理后台</h1>
 <div class="grid">
-{{if or (can .User "system.users") (can .User "system.grant") (can .User "system.mail") (can .User "system.log")}}
+{{if or (can .User "system.users") (can .User "system.grant") (can .User "system.mail") (can .User "video.settings") (can .User "system.log")}}
 <section class="stack panel"><h2>系统</h2>
 {{if or (can .User "system.users") (can .User "system.grant")}}<a href="/admin/users">用户与权限</a>{{end}}
 {{if eq .User.Role "root"}}<a href="/admin/defaults">普通用户默认权限</a>{{end}}
+{{if can .User "video.settings"}}<a href="/admin/video">视频设置</a>{{end}}
 {{if can .User "system.mail"}}<a href="/admin/mail">邮件服务</a>{{end}}
 {{if can .User "system.log"}}<a href="/admin/log">操作日志</a>{{end}}</section>{{end}}
-<section class="stack panel"><h2>论坛</h2>
-<a href="/tech">技术交流</a>{{if can .User "tech.moderate"}}<a href="/tech?view=review">技术交流 · 待审核</a>{{end}}
-<a href="/docs">教程资料</a>{{if can .User "docs.moderate"}}<a href="/docs?view=review">教程资料 · 待审核</a>{{end}}
-{{if can .User "forum.words"}}<a href="/admin/words">敏感词</a>{{end}}</section>
+{{$admin:=or (eq .User.Role "root") (eq .User.Role "admin")}}
+<section class="stack panel"><h2>{{if forumEnabled}}论坛{{else}}资料与公告{{end}}</h2>
+{{if and forumEnabled (can .User "tech.read")}}<a href="/tech">技术交流</a>{{if can .User "tech.moderate"}}<a href="/tech?view=review">技术交流 · 待审核</a>{{end}}{{end}}
+{{if can .User "docs.read"}}
+<a href="/docs">教程资料</a>
+{{if and $admin (can .User "docs.post")}}<a href="/docs/new?announcement=1">发布通知公告</a>{{end}}
+{{if and (or forumEnabled $admin) (can .User "docs.moderate")}}<a href="/docs?view=review">教程资料 · 待审核</a>{{end}}
+{{end}}
+{{if and (or forumEnabled $admin) (can .User "forum.words")}}<a href="/admin/words">敏感词</a>{{end}}
+{{if $admin}}<details class="posting"><summary>普通用户内容发布功能</summary>
+<p class="small">{{if forumEnabled}}已开启。设为 <code>FORUM_ENABLED=false</code> 可关闭技术交流和普通用户发布。{{else}}已关闭。技术交流已隐藏，教程资料仅限管理员发布。要开放发帖、评论、点赞，请在 <code>/etc/smartcar/config.env</code> 中设置 <code>FORUM_ENABLED=true</code>。{{end}} 修改后运行 <code>sudo systemctl restart smartcar</code>。</p></details>{{end}}</section>
 <section class="stack panel"><h2>校赛</h2>
 <a href="/races">比赛列表</a>{{if can .User "race.manage"}}<a href="/races/new">创建比赛</a>{{end}}</section>
 </div>{{template "foot" .}}{{end}}
@@ -42,7 +50,7 @@
 <form class="stack" method="post">{{template "csrf" .}}<input type="hidden" name="action" value="profile">
 <div class="grid">
 <label>真实姓名<input name="name" required value="{{$x.Name}}"></label>
-<label>论坛昵称<input name="nickname" required value="{{$x.Nickname}}"></label>
+<label>昵称<input name="nickname" required value="{{$x.Nickname}}"></label>
 <label>学号<input name="student_id" required value="{{$x.StudentID}}"></label>
 <label>年级<input name="grade" required value="{{$x.Grade}}"></label>
 <label>专业班级<input name="class" required value="{{$x.Class}}"></label>
@@ -57,7 +65,7 @@
 <form class="panel stack" method="post">{{template "csrf" .}}<input type="hidden" name="action" value="permissions">
 {{if not .Data.Defaults}}
 {{if eq .User.Role "root"}}<label>系统角色<select name="role"><option value="user">普通用户</option><option value="admin" {{if eq $x.Role "admin"}}selected{{end}}>管理员</option></select></label>
-<small>管理员需单独授权。授予版块审核权限即可担任版主。</small>{{end}}
+<small>管理员需单独授权。{{if forumEnabled}}授予版块审核权限即可担任版主。{{else}}保存管理员角色后可配置资料与公告权限。{{end}}</small>{{end}}
 <h2>单独授权</h2>{{end}}
 {{$group:=""}}{{range .Data.Perms}}
 {{if ne $group .Group}}{{if $group}}</div>{{end}}<h3>{{.Group}}</h3><div class="grid">{{$group = .Group}}{{end}}

@@ -155,10 +155,12 @@ func (a *App) Handler(features ...Register) http.Handler {
 		assets[strings.TrimPrefix(path, "static/")] = fmt.Sprintf("/%s?v=%x", path, digest[:6])
 	}
 	a.templates = template.Must(template.New("app").Funcs(template.FuncMap{
+		"datefmt":  func(t time.Time) string { return t.In(China).Format("01-02") },
 		"timefmt":  func(t time.Time) string { return t.In(China).Format("2006-01-02 15:04") },
 		"siteName": func() string { return SiteName },
 		"asset":    func(name string) string { return assets[name] },
-		"can":      (*User).Can, "staff": Staff,
+		"can":      (*User).Can, "staff": a.Staff,
+		"forumEnabled": func() bool { return a.ForumEnabled },
 	}).ParseFS(files, "templates/*.html"))
 	for _, mount := range features {
 		mount(a, mux)
@@ -171,7 +173,11 @@ func (a *App) Handler(features ...Register) http.Handler {
 		}
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Content-Security-Policy", "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' blob: data:")
+		media := "media-src 'self' blob:"
+		if a.S3.Endpoint != "" {
+			media += " " + a.S3.Endpoint
+		}
+		h.Set("Content-Security-Policy", media+"; default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' blob: data:")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		if r.Method != "GET" && r.Method != "HEAD" && r.Method != "POST" {
@@ -211,7 +217,7 @@ func (a *App) Handler(features ...Register) http.Handler {
 			return
 		}
 		if r.URL.Path == "/" {
-			r.URL.Path = "/tech"
+			r.URL.Path = "/races"
 		}
 		r = WithUser(r, a, nil)
 		s := state(r)
@@ -247,6 +253,10 @@ func (a *App) Handler(features ...Register) http.Handler {
 		s.csrf = base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 		if r.Method == "POST" {
 			if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+				if !a.ForumEnabled && (r.URL.Path != "/docs/new" || s.user == nil || (s.user.Role != "root" && s.user.Role != "admin")) {
+					Fail(w, r, 403, "未开放用户发布功能")
+					return
+				}
 				if !s.user.Can("tech.upload") && !s.user.Can("docs.upload") {
 					Fail(w, r, 403, "没有图片上传权限")
 					return
@@ -264,7 +274,11 @@ func (a *App) Handler(features ...Register) http.Handler {
 					defer r.MultipartForm.RemoveAll()
 				}
 			} else {
-				r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
+				var limit int64 = 256 << 10
+				if strings.HasPrefix(r.URL.Path, "/videos/") && r.Header.Get("Content-Type") == "application/octet-stream" {
+					limit = 1 << 20
+				}
+				r.Body = http.MaxBytesReader(w, r.Body, limit)
 				err = r.ParseForm()
 			}
 			if err != nil {

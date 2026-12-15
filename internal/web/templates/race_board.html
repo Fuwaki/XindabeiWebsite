@@ -4,7 +4,7 @@
 <div class="spread"><h2>实时排行榜</h2><span class="badge" id="live" role="status">连接中…</span></div>
 <div class="table-wrap"><table id="race-board" data-id="{{.Data.Track.ID}}" data-version="{{.Data.Track.Version}}" data-asc="{{.Data.Track.Asc}}">
 <thead><tr><th>排名</th><th>队名</th><th>队员</th><th>成绩 / {{.Data.Track.Unit}}</th></tr></thead>
-<tbody>{{range .Data.Rows}}<tr data-id="{{.ID}}" data-score="{{.Score}}"><td>{{if .Rank}}{{.Rank}}{{else}}—{{end}}</td><td>{{.Team}}</td><td>{{.Members}}</td><td>{{or .Score "—"}}</td></tr>{{end}}</tbody>
+<tbody>{{range .Data.Rows}}<tr data-id="{{.ID}}" data-score="{{.Score}}"><td>{{if .Rank}}{{.Rank}}{{else}}—{{end}}</td><td>{{.Team}}</td><td>{{.Members}}</td><td>{{or .Score "—"}}{{if .Video}} <a href="/videos/{{.Video}}" target="_blank" rel="noopener">视频</a>{{end}}</td></tr>{{end}}</tbody>
 </table></div><div class="empty" id="race-empty" {{if .Data.Rows}}hidden{{end}}>暂无参赛队伍</div>
 </section><script defer src="{{asset "race.js"}}"></script>
 {{template "foot" .}}{{end}}

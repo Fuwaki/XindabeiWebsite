@@ -1,5 +1,5 @@
-:root{color-scheme:light;--bg:#f5f6f5;--paper:#fff;--ink:#1e2623;--muted:#68716d;--line:#dfe4e1;--pill:#e7f5ed;--accent:#0b684b;--btn:#10684c;--field:#bfc9c4;--bad:#ba3832;--hover:#eff2f0}
-:root[data-theme=dark]{color-scheme:dark;--bg:#151515;--paper:#202020;--ink:#ececea;--muted:#adadaa;--line:#383838;--pill:#20392d;--accent:#82dbb2;--btn:#176d50;--field:#505050;--bad:#ff9486;--hover:#303030}
+:root{color-scheme:light;--bg:#f5f6fa;--paper:#fff;--ink:#1c2233;--muted:#636c81;--line:#dfe3ed;--pill:#ebf0ff;--accent:#2a50cd;--btn:#3058d9;--field:#c5cad8;--bad:#bc313c;--hover:#f1f3f9}
+:root[data-theme=dark]{color-scheme:dark;--bg:#151515;--paper:#202020;--ink:#ededee;--muted:#b0b0b4;--line:#3b3b3d;--pill:#303145;--accent:#afbeff;--btn:#395bcf;--field:#535357;--bad:#ff9486;--hover:#303030}
 *{box-sizing:border-box}
 [hidden],.sun,[data-theme=dark] .moon{display:none!important}
 [data-theme=dark] .sun{display:block!important}
@@ -10,12 +10,12 @@ h2{font-size:1.1rem}
 h3{font-size:1rem}
 a,summary{color:var(--accent);text-decoration:none;cursor:pointer}
 a:hover,summary:hover{text-decoration:underline}
-.wrap{width:min(1060px,calc(100% - 48px));margin-inline:auto}
+.wrap{width:min(1100px,calc(100% - 48px));margin-inline:auto}
 .bar{background:var(--paper);border-bottom:1px solid var(--line)}
 .top,.brand,.mainnav,.usernav{display:flex;align-items:center}
-.top{min-height:64px;gap:clamp(20px,5vw,68px)}
+.top{min-height:64px;gap:clamp(20px,4vw,60px)}
 .top a{color:var(--ink);white-space:nowrap}
-.brand{gap:10px;font-size:19px;font-weight:750}
+.brand{gap:10px;font-size:18px;font-weight:700}
 .brand:hover,.mainnav a:hover{text-decoration:none}
 .mainnav{gap:clamp(18px,3vw,42px);align-self:stretch}
 .mainnav a{display:flex;align-items:center;height:100%;font-size:16px;border-bottom:3px solid transparent;padding:3px 2px 0;font-weight:550}
@@ -40,7 +40,7 @@ button,input,textarea,select,.btn{font:inherit;font-size:14px;line-height:1.4;co
 button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;cursor:pointer;white-space:nowrap;font-weight:550;padding:7px 14px}
 .btn:hover,button:hover{background:var(--hover);text-decoration:none}
 .primary,.top .primary{background:var(--btn);border-color:var(--btn);color:white}
-.primary:hover{background:#0b573f}
+.primary:hover{background:#2242b1}
 .danger{color:var(--bad)}
 button:disabled{opacity:.6;cursor:default}
 label{font-size:14px;min-width:0}
@@ -88,3 +88,5 @@ input,select,textarea,label :is(input:not([type=checkbox],[type=radio]),select,t
 #feedback{background:var(--paper);color:var(--ink);border:1px solid var(--line);padding:20px;border-radius:10px;width:min(350px,90vw)}
 #feedback::backdrop{background:rgba(0,0,0,.4)}
 #feedback form{text-align:right;margin-top:16px}
+@media(max-width:405px){.brand{font-size:14px;gap:5px}.brand img{width:24px;height:24px}.usernav{gap:6px}.me{max-width:3.3em}}
+@media(max-width:350px){.brand img{display:none}.brand{font-size:13px}.top{letter-spacing:-.04em}}

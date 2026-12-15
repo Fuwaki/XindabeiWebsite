@@ -1,11 +1,12 @@
 const {chromium}=require('playwright-core');
 const assert=require('node:assert/strict');
 (async()=>{
- const addr=process.argv[2];
+ const addr=process.argv.at(-1);
  const password=require('node:fs').readFileSync(0,'utf8');
  const browser=await chromium.launch({channel:process.env.TEST_BROWSER});
  try{
-  const page=await browser.newPage({viewport:{width:375,height:812}});
+  const context=await browser.newContext({viewport:{width:375,height:812}});
+  const page=await context.newPage();
   page.setDefaultTimeout(4500);
   const errors=[];
   page.on('pageerror',err=>errors.push(err.message));
@@ -42,9 +43,37 @@ const assert=require('node:assert/strict');
   await page.locator('input[name=track]').last().fill('乙');
   await submit();await error('报名时间');
   assert.equal(await page.locator('input[name=track]').last().inputValue(),'乙');
-  await page.goto(addr+'/tech/new');
-  await fill({title:'发帖测试',body:'保留表单内容'});
-  await submit();await page.waitForURL(/\/tech\/p\/\d+/);
+  await page.goto(addr+'/docs/new?announcement=1');
+  await fill({title:'关于信达杯智能车竞赛报名的通知',body:'保留表单内容'});
+  await submit();await page.waitForURL(/\/docs\/p\/\d+/);
+  await page.goto(addr+'/');
+  assert.deepEqual(await page.locator('.mainnav a').allTextContents(),['竞赛报名','成绩提交','排行榜']);
+  await page.waitForSelector('a.bulletin-row');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(process.env.TEST_SCREENSHOTS){
+   await page.screenshot({path:'.local/mobile.png',fullPage:true});
+   await page.setViewportSize({width:1290,height:730});
+   await page.screenshot({path:'.local/home.png'});
+   await page.setViewportSize({width:375,height:812});
+  }
+  if(process.argv.length===4){
+   const board=await page.context().newPage();
+   await board.goto(addr+'/tracks/1/board');
+   await board.waitForSelector('#live:text("实时更新中")');
+   await page.goto(addr+'/tracks/1/submit');
+   await fill({score:'17.321'});
+   await page.setInputFiles('[data-video] input[type=file]',process.argv[2]);
+   await page.waitForSelector('button[type=submit]:enabled',{timeout:15000});
+   await submit();
+   await page.waitForSelector('text=本队提交记录');
+   const link=board.locator('#race-board a');
+   await link.waitFor({timeout:5000});
+   assert.ok((await board.innerText('#race-board')).includes('17.321'));
+   const response=await board.request.get(addr+await link.getAttribute('href'),{headers:{Range:'bytes=0-31'}});
+   assert.equal(response.status(),206);
+   assert.equal((await response.body()).length,32);
+   await board.close();
+  }
   assert.deepEqual(errors,[]);
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

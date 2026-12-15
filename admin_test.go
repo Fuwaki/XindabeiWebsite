@@ -79,6 +79,7 @@ func TestAdminBootstrap(t *testing.T) {
 }
 func TestAdminGrants(t *testing.T) {
 	a := testkit.New(t)
+	a.ForumEnabled = true
 	seedUsers(t, a, 4)
 	h := routes(a)
 	req := func(id int, path string, v url.Values, status int) string {

@@ -6,16 +6,20 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const SiteName = "信息学院创新中心论坛"
+const SiteName = "信息学院智能车竞赛系统"
 
 type App struct {
-	Version   string
-	DB        *pgxpool.Pool
-	Secret    []byte // 32 bytes
-	Secure    bool   // Secure cookies
-	Origin    string // https://domain
-	templates *template.Template
-	limits    limiter
+	ForumEnabled  bool
+	VideoDir      string
+	VideoQuotaMiB int64
+	S3            ObjectStore
+	Version       string
+	DB            *pgxpool.Pool
+	Secret        []byte // 32 bytes
+	Secure        bool   // Secure cookies
+	Origin        string // https://domain
+	templates     *template.Template
+	limits        limiter
 }
 type User struct {
 	Temporary                                                       bool
@@ -31,4 +35,10 @@ type Page struct {
 	Title, Active, CSRF string // Active tech,docs,races,admin,account
 	User                *User  // nil for guest
 	Data                any
+}
+
+// ObjectStore contains server-side settings only. Never pass it to a template.
+type ObjectStore struct {
+	Endpoint, Region, Bucket, AccessKey, SecretKey string
+	VirtualHost                                    bool
 }

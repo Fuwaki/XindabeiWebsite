@@ -92,22 +92,26 @@ func (h *raceHub) publish(id int64, event raceEvent) {
 }
 
 type raceRow struct {
-	ID                   int64
-	Team, Members, Score string
-	Rank                 int
-	Value                float64
+	ID                          int64
+	Team, Members, Score, Video string
+	Rank                        int
+	Value                       float64
 }
 
-const raceRowsSQL = `SELECT g.id,g.name,string_agg(u.name,'、' ORDER BY m.position),coalesce(trim_scale(g.score)::text,''),coalesce(g.score,0)::float8
+const raceRowsSQL = `SELECT g.id,g.name,string_agg(u.name,'、' ORDER BY m.position),coalesce(trim_scale(g.score)::text,''),coalesce(g.score,0)::float8,
+ coalesce((SELECT video_id FROM race_submissions WHERE id=g.current_submission),'')
  FROM race_teams g JOIN race_members m ON m.team_id=g.id JOIN users u ON u.id=m.user_id
  WHERE g.track_id=$1 `
 
 func raceDelta(ctx context.Context, tx pgx.Tx, t raceTrack, id int64, scoreOnly bool) (raceEvent, error) {
 	var v raceRow
-	err := tx.QueryRow(ctx, raceRowsSQL+" AND g.id=$2 GROUP BY g.id", t.ID, id).Scan(&v.ID, &v.Team, &v.Members, &v.Score, &v.Value)
+	err := tx.QueryRow(ctx, raceRowsSQL+" AND g.id=$2 GROUP BY g.id", t.ID, id).Scan(&v.ID, &v.Team, &v.Members, &v.Score, &v.Value, &v.Video)
 	payload := []any{id}
 	if err == nil {
 		payload = append(payload, v.Score)
+		if v.Video != "" || !scoreOnly {
+			payload = append(payload, v.Video)
+		}
 		if !scoreOnly {
 			payload = append(payload, v.Team, v.Members)
 		}
@@ -162,7 +166,7 @@ func (s *raceApp) board(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	for rows.Next() {
 		var row raceRow
-		if err = rows.Scan(&row.ID, &row.Team, &row.Members, &row.Score, &row.Value); err != nil {
+		if err = rows.Scan(&row.ID, &row.Team, &row.Members, &row.Score, &row.Value, &row.Video); err != nil {
 			raceError(w, r, err)
 			return
 		}
@@ -173,7 +177,7 @@ func (s *raceApp) board(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	raceSort(d.Rows, t.Asc)
-	s.Render(w, r, "race_board", t.Name+" · 排行榜", "races", d)
+	s.Render(w, r, "race_board", t.Name+" · 排行榜", "boards", d)
 }
 
 func (s *raceApp) events(w http.ResponseWriter, r *http.Request) {

@@ -4,6 +4,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"smartcar/internal/video"
 	"strings"
 	"testing"
 
@@ -20,11 +22,30 @@ func TestBrowserForms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	args := []string{"testdata/forms.cjs"}
+	if _, err := exec.LookPath("ffmpeg"); err == nil {
+		a.VideoDir = t.TempDir()
+		src := filepath.Join(a.VideoDir, "sample.mp4")
+		if data, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=2", "-threads", "1", "-c:v", "libx264", "-preset", "ultrafast", src).CombinedOutput(); err != nil {
+			t.Fatal(err, string(data))
+		}
+		args = append(args, src)
+		if _, err := a.DB.Exec(t.Context(), "INSERT INTO races(title,details,reg_start,reg_end,minimum,maximum,fields,board,self_submit,submit_start,submit_end) "+
+			"VALUES('信达杯校内智能车竞赛','比赛地点：信息学院创新中心。请各队提前到场检录。',now()-interval '1 day',now()+interval '2 days',1,3,'{}',true,true,now()-interval '1 hour',now()+interval '2 days'); "+
+			"INSERT INTO race_tracks(race_id,name,unit,ascending) VALUES(1,'电磁组','秒',true),(1,'摄像头组','秒',true); "+
+			"INSERT INTO race_teams(track_id,name) VALUES(1,'追风队'); "+
+			"INSERT INTO race_members(track_id,team_id,user_id,position,answers) SELECT 1,1,id,1,'{}' FROM users WHERE role='root'"); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan struct{})
+		go func() { defer close(done); video.Cleanup(t.Context(), a) }()
+		t.Cleanup(func() { <-done })
+	}
 	srv := httptest.NewUnstartedServer(routes(a))
 	a.Origin = "http://" + srv.Listener.Addr().String()
 	srv.Start()
 	defer srv.Close()
-	cmd := exec.Command("node", "testdata/forms.cjs", srv.URL)
+	cmd := exec.Command("node", append(args, srv.URL)...)
 	cmd.Stdin = strings.NewReader(strings.Fields(info)[3])
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("browser: %v %s", err, out)

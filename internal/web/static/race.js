@@ -22,7 +22,7 @@
  const entries = new Map(Array.from(body.rows, tr => [Number(tr.dataset.id), tr]));
  const sign = board.dataset.asc === 'true' ? 1 : -1;
  const score = tr => tr.dataset.score === '' ? Infinity : sign * Number(tr.dataset.score);
- function update([id, value, team, members]) {
+ function update([id, value, video, team, members]) {
    let row = entries.get(id);
    if (value === undefined) {
      row?.remove();
@@ -35,6 +35,14 @@
      }
      row.dataset.score = value;
      row.cells[3].textContent = value || '—';
+     if (video) {
+       const link = document.createElement('a');
+       link.href = '/videos/' + encodeURIComponent(video);
+       link.target = '_blank';
+       link.rel = 'noopener';
+       link.textContent = '视频';
+       row.cells[3].append(' ', link);
+     }
      if (team !== undefined) {
        row.cells[1].textContent = team;
        row.cells[2].textContent = members;

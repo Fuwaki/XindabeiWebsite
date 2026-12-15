@@ -159,7 +159,7 @@ func TestRaceSSELoad(t *testing.T) {
 		}
 		t.Logf("%s first request %v, HTML + assets %d bytes, gzip %d bytes", path, duration, total, compressed.Len())
 	}
-	measure("/tech", "site.css", "forum.css", "site.js", "mark.svg")
+	measure("/races", "site.css", "race.css", "site.js", "mark.svg")
 	measure("/tracks/1/board", "site.css", "race.css", "site.js", "race.js", "mark.svg")
 	server := httptest.NewServer(h)
 	defer server.Close()
