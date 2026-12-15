@@ -1,0 +1,28 @@
+{{define "head"}}<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · {{siteName}}</title>
+<meta name="csrf-token" content="{{.CSRF}}">
+<link rel="icon" href="{{asset "mark.svg"}}">
+<script src="{{asset "site.js"}}"></script>
+<link rel="stylesheet" href="{{asset "site.css"}}">
+{{if or (eq .Active "tech") (eq .Active "docs")}}<link rel="stylesheet" href="{{asset "forum.css"}}">{{end}}
+{{if eq .Active "races"}}<link rel="stylesheet" href="{{asset "race.css"}}">{{end}}
+{{if or (eq .Active "account") (eq .Active "admin")}}<link rel="stylesheet" href="{{asset "auth.css"}}">{{end}}
+</head><body>
+<header class="bar"><div class="wrap top">
+<a class="brand" href="/" title="湖南科技大学 · {{siteName}}"><img width="38" height="38" alt="" src="{{asset "mark.svg"}}"><span>{{siteName}}</span></a>
+<nav class="mainnav">
+<a href="/tech" {{if eq .Active "tech"}}aria-current="page"{{end}}>技术交流</a>
+<a href="/docs" {{if eq .Active "docs"}}aria-current="page"{{end}}>教程资料</a>
+<a href="/races" {{if eq .Active "races"}}aria-current="page"{{end}}>校赛报名</a>
+</nav>
+<div class="usernav">
+<button id="theme" title="切换亮色或深色" aria-label="切换亮色或深色"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8"><path class="moon" d="M21 13A9 9 0 0 1 11 3 9 9 0 1 0 21 13Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3"/></g></svg></button>
+{{if .User}}{{if and (staff .User) (not .User.Temporary)}}<a href="/admin">管理</a>{{end}}<a class="me" title="个人资料" href="/account">{{.User.Nickname}}</a>
+{{else}}<a href="/login">登录</a><a class="btn primary" href="/register">注册</a>{{end}}
+</div></div></header>
+<dialog id="feedback" aria-labelledby="feedback-text"><p id="feedback-text">{{.Alert}}</p><form method="dialog"><button class="primary">知道了</button></form></dialog>
+<main class="wrap stack">{{end}}
+{{define "foot"}}</main><footer class="wrap small muted">湖南科技大学 · 信息学院创新中心</footer></body></html>{{end}}
+{{define "csrf"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}

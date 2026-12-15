@@ -6,19 +6,23 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"smartcar/internal/schema"
+	"smartcar/internal/testkit"
+	"smartcar/internal/web"
 )
 
 func TestAdminBootstrap(t *testing.T) {
-	a := testApp(t)
-	h := a.routes()
-	if err := a.initDB(t.Context()); err != nil {
+	a := testkit.New(t)
+	h := routes(a)
+	if err := schema.Apply(t.Context(), a.DB, web.Defaults()); err != nil {
 		t.Fatal(err)
 	}
-	output, err := a.adminCommand(t.Context(), []string{"admin", "init"})
+	output, err := adminCommand(t.Context(), a, []string{"admin", "init"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = a.adminCommand(t.Context(), []string{"admin", "init"}); err == nil {
+	if _, err = adminCommand(t.Context(), a, []string{"admin", "init"}); err == nil {
 		t.Fatal("must not replace root")
 	}
 	temporary := strings.Fields(output)[3]
@@ -58,21 +62,27 @@ func TestAdminBootstrap(t *testing.T) {
 	do("/login", url.Values{}, 403)
 	login(temporary)
 	do("/admin", nil, 303)
-	do("/account", url.Values{"csrf": {token("/account")}, "action": {"password"}, "name": {"站务员"}, "grade": {"23"}, "class": {"自动化一班"}, "email": {"test@example.org"}, "phone": {"13900000000"}, "qq": {"123456"}, "old": {temporary}, "password": {"test-strong-password"}}, 303)
+	form := url.Values{"csrf": {token("/account")}, "action": {"password"}, "name": {"站务员"}, "grade": {"23"}, "class": {"自动化一班"}, "email": {"test@example.org"}, "phone": {"13900000000"}, "qq": {"123456"}, "confirm": {"different-password"}, "password": {"test-strong-password"}}
+	invalid := do("/account", form, 400)
+	if !strings.Contains(invalid, "两次输入的新密码不一致") || !strings.Contains(invalid, `value="自动化一班"`) || strings.Contains(invalid, `name="old"`) || strings.Contains(invalid, "test-strong-password") {
+		t.Fatal("check confirmation without losing profile or echoing password")
+	}
+	form.Set("confirm", form.Get("password"))
+	do("/account", form, 303)
 	login("test-strong-password")
 	do("/admin", nil, 200)
 	do("/admin/mail", nil, 200)
-	if _, err = a.adminCommand(t.Context(), []string{"admin", "reset"}); err != nil {
+	if _, err = adminCommand(t.Context(), a, []string{"admin", "reset"}); err != nil {
 		t.Fatal(err)
 	}
 	do("/admin", nil, 403)
 }
 func TestAdminGrants(t *testing.T) {
-	a := testApp(t)
-	raceSeed(t, a, 4)
-	h := a.routes()
+	a := testkit.New(t)
+	seedUsers(t, a, 4)
+	h := routes(a)
 	req := func(id int, path string, v url.Values, status int) string {
-		return raceHTTP(t, a, h, id, path, v, status)
+		return requestAs(t, a, h, id, path, v, status)
 	}
 	req(1, "/admin/log", nil, 200)
 	req(1, "/admin/users", nil, 200)
@@ -80,7 +90,7 @@ func TestAdminGrants(t *testing.T) {
 	req(1, "/admin/defaults", nil, 200)
 	req(2, "/admin/users", nil, 403)
 	v := url.Values{"action": {"permissions"}, "role": {"admin"}}
-	for _, p := range permissions {
+	for _, p := range web.Permissions {
 		v.Set(p.Key, "inherit")
 	}
 	v.Set("tech.moderate", "true")
@@ -97,7 +107,7 @@ func TestAdminGrants(t *testing.T) {
 	req(3, "/docs/new", nil, 403)
 	req(3, "/admin/users", nil, 403)
 	req(3, "/tech/new", nil, 200)
-	for _, p := range permissions {
+	for _, p := range web.Permissions {
 		if p.Default {
 			v.Set(p.Key, "true")
 		}

@@ -3,8 +3,8 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"embed"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -18,40 +18,26 @@ import (
 	_ "time/tzdata"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"smartcar/internal/accounts"
+	"smartcar/internal/admin"
+	"smartcar/internal/forum"
+	"smartcar/internal/race"
+	"smartcar/internal/schema"
+	"smartcar/internal/web"
 )
 
-//go:embed *.sql templates/*.html static/*
-var files embed.FS
+var version = "dev"
 
-var china = time.FixedZone("CST", 8*3600)
-
-func (a *App) initDB(ctx context.Context) error {
-	tx, err := a.db.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(128517103)"); err != nil {
-		return err
-	}
-	for _, name := range []string{"core.sql", "auth.sql", "forum.sql", "race.sql"} {
-		sql, err := files.ReadFile(name)
-		if err != nil {
-			return err
-		}
-		if _, err = tx.Exec(ctx, string(sql)); err != nil {
-			return fmt.Errorf("%s: %w", name, err)
-		}
-	}
-	for _, p := range permissions {
-		if _, err = tx.Exec(ctx, "INSERT INTO permission_defaults VALUES ($1,$2) ON CONFLICT DO NOTHING", p.Key, p.Default); err != nil {
-			return err
-		}
-	}
-	return tx.Commit(ctx)
+func routes(a *web.App) http.Handler {
+	return a.Handler(accounts.Register, forum.Register, race.Register, admin.Register)
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "version" {
+		fmt.Println(version)
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "keygen" {
 		key := make([]byte, 32)
 		rand.Read(key)
@@ -87,28 +73,28 @@ func main() {
 		log.Fatal(err)
 	}
 	defer db.Close()
-	a := &App{db: db}
-	if err = a.initDB(ctx); err != nil {
-		log.Fatal(err)
-	}
-	if len(os.Args) > 1 {
-		output, err := a.adminCommand(ctx, os.Args[1:])
+	a := &web.App{DB: db, Version: version}
+	if len(os.Args) > 1 && os.Args[1] == "admin" {
+		if err = schema.Apply(ctx, db, web.Defaults()); err != nil {
+			log.Fatal(err)
+		}
+		output, err := adminCommand(ctx, a, os.Args[1:])
 		if err != nil {
 			log.Fatal(err)
 		}
 		fmt.Println(output)
 		return
 	}
-	a.secret, err = hex.DecodeString(os.Getenv("APP_SECRET"))
-	if err != nil || len(a.secret) != 32 {
+	a.Secret, err = hex.DecodeString(os.Getenv("APP_SECRET"))
+	if err != nil || len(a.Secret) != 32 {
 		log.Fatal("请使用 smartcar keygen 生成 APP_SECRET")
 	}
-	a.origin = strings.TrimSuffix(os.Getenv("ORIGIN"), "/")
-	u, err := url.Parse(a.origin)
+	a.Origin = strings.TrimSuffix(os.Getenv("ORIGIN"), "/")
+	u, err := url.Parse(a.Origin)
 	if err != nil || u.Host == "" || u.Path != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !(u.Scheme == "https" || u.Scheme == "http" && (u.Hostname() == "localhost" || net.ParseIP(u.Hostname()).IsLoopback())) {
 		log.Fatal("ORIGIN 应为 https://域名 或本地开发地址")
 	}
-	a.secure = u.Scheme == "https"
+	a.Secure = u.Scheme == "https"
 	addr := os.Getenv("LISTEN")
 	if addr == "" {
 		addr = "127.0.0.1:8090"
@@ -117,8 +103,28 @@ func main() {
 	if err != nil || !net.ParseIP(host).IsLoopback() {
 		log.Fatal("LISTEN 请使用回环地址")
 	}
-	srv := &http.Server{Addr: addr, Handler: a.routes(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 40 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384, BaseContext: func(net.Listener) context.Context { return ctx }}
-	go a.mailWorker(ctx)
+
+	handler := routes(a)
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "check":
+			err = schema.Check(ctx, db, web.Defaults())
+		case "probe":
+			err = probe(addr)
+		default:
+			err = errors.New("用法 smartcar [version|check|probe|admin|keygen]")
+		}
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(version, "OK")
+		return
+	}
+	if err = schema.Apply(ctx, db, web.Defaults()); err != nil {
+		log.Fatal(err)
+	}
+	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 40 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384, BaseContext: func(net.Listener) context.Context { return ctx }}
+	go accounts.New(a).MailWorker(ctx)
 	done := make(chan struct{})
 	go func() {
 		<-ctx.Done()
@@ -127,9 +133,22 @@ func main() {
 		srv.Shutdown(c)
 		close(done)
 	}()
-	log.Printf("%s %s [%s]", siteName, a.origin, addr)
+	log.Printf("%s %s [%s]", web.SiteName+" "+version, a.Origin, addr)
 	if err = srv.ListenAndServe(); err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
 	<-done
+}
+
+func probe(addr string) error {
+	client := http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Get("http://" + addr + "/readyz")
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 204 || resp.Header.Get("X-Smartcar-Version") != version {
+		return errors.New("服务尚未就绪或版本不一致")
+	}
+	return nil
 }

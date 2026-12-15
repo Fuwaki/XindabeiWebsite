@@ -10,6 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
+
+	"smartcar/internal/web"
 )
 
 // systemd supplies EnvironmentFile. Local admin commands read the same file
@@ -42,7 +44,7 @@ func readConfig(path string) error {
 	return nil
 }
 
-func (a *App) adminCommand(ctx context.Context, args []string) (string, error) {
+func adminCommand(ctx context.Context, a *web.App, args []string) (string, error) {
 	if len(args) < 2 || args[0] != "admin" || !(args[1] == "init" && len(args) == 2 || args[1] == "reset" && len(args) <= 3) {
 		return "", errors.New("用法 smartcar admin init 或 smartcar admin reset [学号]")
 	}
@@ -55,7 +57,7 @@ func (a *App) adminCommand(ctx context.Context, args []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	err = pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
 		var id int64
 		if args[1] == "init" {
 			err := tx.QueryRow(ctx, `INSERT INTO users(name,qq,nickname,role,email,grade,student_id,class,phone,password_hash,temp_until)

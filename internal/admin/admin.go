@@ -1,0 +1,296 @@
+package admin
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"smartcar/internal/accounts"
+	"smartcar/internal/web"
+)
+
+type accountInfo struct {
+	web.User
+	Disabled, Verified, Protected bool
+}
+type permRow struct {
+	web.Permission
+	Setting string
+	Base    bool
+}
+type logEntry struct {
+	At                    time.Time
+	Actor, Action, Detail string
+}
+type adminPage struct {
+	Items                       []accountInfo
+	Target                      accountInfo
+	Perms                       []permRow
+	Logs                        []logEntry
+	Search                      string
+	Prev, Next                  int
+	CanEdit, CanGrant, Defaults bool
+}
+
+type handler struct{ *web.App }
+
+func Register(app *web.App, m *http.ServeMux) {
+	a := &handler{app}
+	wrap := func(pattern string, h http.HandlerFunc, keys ...string) {
+		m.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			u := web.Current(r)
+			if web.Staff(u) && len(keys) == 0 {
+				h(w, r)
+				return
+			}
+			for _, k := range keys {
+				if u.Can(k) {
+					h(w, r)
+					return
+				}
+			}
+			web.Fail(w, r, 403, "没有管理权限")
+		})
+	}
+	wrap("GET /admin", func(w http.ResponseWriter, r *http.Request) { a.Render(w, r, "admin", "管理后台", "admin", nil) })
+	wrap("GET /admin/users", a.userList, "system.users", "system.grant")
+	wrap("GET /admin/log", a.auditList, "system.log")
+	for _, method := range []string{"GET ", "POST "} {
+		wrap(method+"/admin/users/{id}", a.userSettings, "system.users", "system.grant")
+		wrap(method+"/admin/defaults", a.userSettings, "system.grant")
+	}
+}
+
+func adminPager(r *http.Request) (adminPage, int) {
+	n, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	if n < 1 || n > 1000000 {
+		n = 1
+	}
+	return adminPage{Prev: n - 1, Next: n + 1, Search: strings.TrimSpace(r.URL.Query().Get("q"))}, (n - 1) * 30
+}
+func adminFail(w http.ResponseWriter, r *http.Request) {
+	web.Fail(w, r, 500, "暂时无法读取或保存设置")
+}
+func (a *handler) auditList(w http.ResponseWriter, r *http.Request) {
+	d, offset := adminPager(r)
+	rows, err := a.DB.Query(r.Context(), `SELECT l.created_at,coalesce(u.nickname,'系统')||' #'||l.actor,l.action,l.detail FROM audit_log l LEFT JOIN users u ON u.id=l.actor ORDER BY l.id DESC LIMIT 31 OFFSET $1`, offset)
+	if err != nil {
+		adminFail(w, r)
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var item logEntry
+		if rows.Scan(&item.At, &item.Actor, &item.Action, &item.Detail) != nil {
+			adminFail(w, r)
+			return
+		}
+		d.Logs = append(d.Logs, item)
+	}
+	if rows.Err() != nil {
+		adminFail(w, r)
+		return
+	}
+	if len(d.Logs) > 30 {
+		d.Logs = d.Logs[:30]
+	} else {
+		d.Next = 0
+	}
+	a.Render(w, r, "admin_log", "操作日志", "admin", d)
+}
+func (a *handler) userList(w http.ResponseWriter, r *http.Request) {
+	d, offset := adminPager(r)
+	if len(d.Search) > 256 {
+		web.Fail(w, r, 400, "搜索内容过长")
+		return
+	}
+	rows, err := a.DB.Query(r.Context(), `SELECT id,nickname,role,disabled,name,student_id FROM users
+ WHERE $1='' OR id::text=$1 OR strpos(lower(nickname),lower($1))>0
+ OR ($2 AND (student_id=lower($1) OR name=$1 OR email=lower($1) OR qq=$1))
+ ORDER BY id DESC LIMIT 31 OFFSET $3`, d.Search, web.Current(r).Can("system.users"), offset)
+	if err != nil {
+		adminFail(w, r)
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var x accountInfo
+		if rows.Scan(&x.ID, &x.Nickname, &x.Role, &x.Disabled, &x.Name, &x.StudentID) != nil {
+			adminFail(w, r)
+			return
+		}
+		d.Items = append(d.Items, x)
+	}
+	if rows.Err() != nil {
+		adminFail(w, r)
+		return
+	}
+	if len(d.Items) > 30 {
+		d.Items = d.Items[:30]
+	} else {
+		d.Next = 0
+	}
+	a.Render(w, r, "admin_users", "用户管理", "admin", d)
+}
+
+func (a *handler) userSettings(w http.ResponseWriter, r *http.Request) {
+	u := web.Current(r)
+	root := u.Role == "root"
+	d := adminPage{Defaults: r.PathValue("id") == ""}
+	ctx := r.Context()
+	tx, err := a.DB.Begin(ctx)
+	if err != nil {
+		adminFail(w, r)
+		return
+	}
+	defer tx.Rollback(ctx)
+	x := &d.Target
+	if d.Defaults {
+		if !root {
+			web.Fail(w, r, 403, "仅最高管理员可修改默认权限")
+			return
+		}
+		d.CanGrant = true
+	} else {
+		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		err = tx.QueryRow(ctx, `SELECT id,name,nickname,student_id,grade,class,phone,qq,email,role,disabled,email_verified,
+ EXISTS(SELECT 1 FROM user_permissions WHERE user_id=users.id AND allowed AND permission=ANY($2::text[]))
+ FROM users WHERE id=$1 FOR UPDATE`, id, web.ManagementKeys()).Scan(&x.ID, &x.Name, &x.Nickname, &x.StudentID, &x.Grade, &x.Class, &x.Phone, &x.QQ, &x.Email, &x.Role, &x.Disabled, &x.Verified, &x.Protected)
+		if err == pgx.ErrNoRows {
+			web.Fail(w, r, 404, "用户不存在")
+			return
+		}
+		if err != nil {
+			adminFail(w, r)
+			return
+		}
+		editable := x.ID != u.ID && x.Role != "root" && (root || x.Role == "user" && !x.Protected)
+		d.CanEdit = editable && u.Can("system.users")
+		d.CanGrant = editable && u.Can("system.grant")
+	}
+	if d.CanGrant {
+		rows, e := tx.Query(ctx, `SELECT d.permission,d.allowed,coalesce(p.allowed::text,'inherit') FROM permission_defaults d LEFT JOIN user_permissions p ON d.permission=p.permission AND p.user_id=$1`, x.ID)
+		if e != nil {
+			adminFail(w, r)
+			return
+		}
+		settings := map[string]permRow{}
+		for rows.Next() {
+			var key string
+			var row permRow
+			if rows.Scan(&key, &row.Base, &row.Setting) != nil {
+				rows.Close()
+				adminFail(w, r)
+				return
+			}
+			settings[key] = row
+		}
+		if rows.Err() != nil {
+			adminFail(w, r)
+			return
+		}
+		for _, p := range web.Permissions {
+			if (d.Defaults || !root) && !p.Default {
+				continue
+			}
+			v := settings[p.Key]
+			v.Permission = p
+			d.Perms = append(d.Perms, v)
+		}
+	}
+	if r.Method == "GET" {
+		tx.Rollback(ctx)
+		if r.URL.Query().Get("saved") == "1" {
+			d.Search = "已保存"
+		}
+		a.Render(w, r, "admin_settings", "权限与资料", "admin", d)
+		return
+	}
+	action := r.PostFormValue("action")
+	switch {
+	case action == "permissions" && d.CanGrant:
+		if root && !d.Defaults {
+			role := r.PostFormValue("role")
+			if role != "admin" && role != "user" {
+				web.Fail(w, r, 400, "角色无效")
+				return
+			}
+			_, err = tx.Exec(ctx, "UPDATE users SET role=$1 WHERE id=$2", role, x.ID)
+		}
+		for _, p := range d.Perms {
+			if err != nil {
+				break
+			}
+			value := r.PostFormValue(p.Key)
+			if value == "inherit" && !d.Defaults {
+				_, err = tx.Exec(ctx, "DELETE FROM user_permissions WHERE user_id=$1 AND permission=$2", x.ID, p.Key)
+			} else if value != "true" && value != "false" {
+				web.Fail(w, r, 400, "请完整提交权限设置")
+				return
+			} else if d.Defaults {
+				_, err = tx.Exec(ctx, "UPDATE permission_defaults SET allowed=$1 WHERE permission=$2", value == "true", p.Key)
+			} else {
+				_, err = tx.Exec(ctx, `INSERT INTO user_permissions VALUES($1,$2,$3) ON CONFLICT(user_id,permission) DO UPDATE SET allowed=excluded.allowed`, x.ID, p.Key, value == "true")
+			}
+		}
+	case action == "profile" && d.CanEdit:
+		get := func(k string) string { return strings.TrimSpace(r.PostFormValue(k)) }
+		x.Name = get("name")
+		x.Nickname = get("nickname")
+		x.StudentID = strings.ToLower(get("student_id"))
+		x.Class = get("class")
+		x.Grade = get("grade")
+		x.QQ = get("qq")
+		x.Email = strings.ToLower(get("email"))
+		x.Phone = get("phone")
+		if msg := accounts.ProfileError(x.User); msg != "" {
+			web.Fail(w, r, 400, msg)
+			return
+		}
+		if x.StudentID == "admin" {
+			web.Fail(w, r, 400, "该学号为系统保留账号")
+			return
+		}
+		if x.Nickname == "" {
+			web.Fail(w, r, 400, "昵称不能为空")
+			return
+		}
+		_, err = tx.Exec(ctx, `UPDATE users SET name=$1,nickname=$2,student_id=$3,class=$4,grade=$5,qq=$6,email_verified=email_verified AND email=$7,email=$7,phone=$8 WHERE id=$9`, x.Name, x.Nickname, x.StudentID, x.Class, x.Grade, x.QQ, x.Email, x.Phone, x.ID)
+		if err != nil {
+			web.Fail(w, r, 409, "无法保存，请检查学号、QQ 或邮箱是否已被使用")
+			return
+		}
+	case action == "disable" && d.CanEdit:
+		_, err = tx.Exec(ctx, "UPDATE users SET disabled=$1 WHERE id=$2", r.PostFormValue("disabled") == "true", x.ID)
+	default:
+		web.Fail(w, r, 403, "没有修改权限")
+		return
+	}
+	if err == nil && (action == "disable" || action == "profile") {
+		_, err = tx.Exec(ctx, "DELETE FROM sessions WHERE user_id=$1", x.ID)
+	}
+	if err == nil {
+		err = adminCommit(ctx, tx, u.ID, action, d)
+	}
+	if err != nil {
+		adminFail(w, r)
+		return
+	}
+	http.Redirect(w, r, r.URL.Path+"?saved=1", 303)
+}
+func adminCommit(ctx context.Context, tx pgx.Tx, actor int64, action string, d adminPage) error {
+	detail := fmt.Sprintf("用户 #%d", d.Target.ID)
+	if d.Defaults {
+		detail = "全站默认权限"
+	}
+	label := map[string]string{"permissions": "修改权限", "profile": "修改资料", "disable": "更改账号状态"}[action]
+	if _, err := tx.Exec(ctx, "INSERT INTO audit_log(actor,action,detail) VALUES($1,$2,$3)", actor, label, detail); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
