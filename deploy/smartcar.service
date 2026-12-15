@@ -1,0 +1,31 @@
+[Unit]
+Description=湖南科技大学 · 信息学院创新中心论坛
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+EnvironmentFile=/etc/smartcar/config.env
+Environment=GOMEMLIMIT=172MiB GOMAXPROCS=2
+ExecStart=/usr/local/bin/smartcar
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+LimitNOFILE=8192
+MemoryAccounting=yes
+MemoryHigh=230M
+MemoryMax=280M
+UMask=0077
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

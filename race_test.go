@@ -2,6 +2,8 @@ package main
 
 import (
 	"bufio"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -155,6 +157,34 @@ func TestRaceSSELoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := a.routes()
+	measure := func(path string, assets ...string) {
+		start := time.Now()
+		html := raceHTTP(t, a, h, 1, path, nil, 200)
+		duration := time.Since(start)
+		var compressed bytes.Buffer
+		total := 0
+		for _, name := range append([]string{""}, assets...) {
+			content := []byte(html)
+			if name != "" {
+				var e error
+				content, e = files.ReadFile("static/" + name)
+				if e != nil {
+					t.Fatal(e)
+				}
+			}
+			total += len(content)
+			z := gzip.NewWriter(&compressed)
+			if _, e := z.Write(content); e != nil {
+				t.Fatal(e)
+			}
+			if e := z.Close(); e != nil {
+				t.Fatal(e)
+			}
+		}
+		t.Logf("%s first request %v, HTML + assets %d bytes, gzip %d bytes", path, duration, total, compressed.Len())
+	}
+	measure("/tech", "site.css", "forum.css", "site.js", "mark.svg")
+	measure("/tracks/1/board", "site.css", "race.css", "site.js", "race.js", "mark.svg")
 	server := httptest.NewServer(h)
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)

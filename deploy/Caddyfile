@@ -1,0 +1,10 @@
+car.example.edu.cn {
+    @stream path /tracks/*/events
+    handle @stream {
+        reverse_proxy 127.0.0.1:8090
+    }
+    handle {
+        encode zstd gzip
+        reverse_proxy 127.0.0.1:8090
+    }
+}

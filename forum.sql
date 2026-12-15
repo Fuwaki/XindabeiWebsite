@@ -46,4 +46,3 @@ CREATE TABLE IF NOT EXISTS forum_filter (
 );
 INSERT INTO forum_filter VALUES(true,E'刷单\n代考\n代写论文\n代写毕业设计\n赌博\n博彩\n裸聊\n招嫖\n色情\n高利贷\n办假证\n出售银行卡\n出售账号\n网络兼职\n日赚千元\n买卖学分\n代做比赛')
 ON CONFLICT DO NOTHING;
-
