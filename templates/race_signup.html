@@ -1,0 +1,15 @@
+{{define "race_signup"}}{{template "head" .}}
+<form method="post" class="panel stack form">
+{{template "csrf" .}}{{template "race_title" .}}
+<div class="muted small">每队 {{.Data.Race.Min}}–{{.Data.Race.Max}} 人，所有队员须已注册。每人每赛道限一队。{{if .Data.Race.Board}}榜单会向站内用户展示队员姓名。{{end}}</div>
+<label>队名<input required name="team" maxlength="32" autocomplete="off"></label>
+{{range $i:=.Data.Slots}}
+{{$req:=le $i $.Data.Race.Min}}
+<div class="stack race-line"><strong>队员 {{$i}}{{if eq $i 1}} · 队长{{else if not $req}} · 可留空{{end}}</strong>
+<div class="race-grid">
+<label>姓名<input name="name{{$i}}" {{if $req}}required{{end}} {{if eq $i 1}}readonly value="{{$.User.Name}}"{{end}} autocomplete="off"></label>
+<label>QQ<input name="qq{{$i}}" inputmode="numeric" {{if $req}}required{{end}} {{if eq $i 1}}readonly value="{{$.User.QQ}}"{{end}} autocomplete="off"></label>
+{{range $j,$f:= $.Data.Race.Fields}}<label>{{$f}}<input name="f{{$i}}_{{$j}}" maxlength="128" {{if $req}}required{{end}} autocomplete="off"></label>{{end}}
+</div></div>{{end}}
+<button class="primary">提交报名</button>
+</form>{{template "foot" .}}{{end}}

@@ -1,0 +1,22 @@
+{{define "race_roster"}}{{template "head" .}}
+<div class="panel stack">{{template "race_title" .}}
+<div class="spread"><h2>{{if .Data.Scoring}}成绩录入 · {{.Data.Track.Unit}}{{else}}报名表{{end}} · {{len .Data.Entries}} 队</h2>
+{{if and .Data.Race.Board (can .User "race.board")}}<a class="btn race-highlight" href="/tracks/{{.Data.Track.ID}}/board">实时排行榜</a>{{end}}</div>
+{{if .Data.Scoring}}<small class="muted">保留至多三位小数，留空保存可清除成绩。</small>
+{{range .Data.Entries}}
+<form class="spread race-line" method="post">
+{{template "csrf" $}}<input type="hidden" name="team" value="{{.ID}}">
+<div><strong>{{.Team}}</strong><div class="muted small">{{range .Members}}{{.Name}} {{end}}</div></div>
+<div class="row"><input aria-label="{{.Team}} 的成绩" type="number" class="race-score" step="0.001" name="score" value="{{.Score}}"><button class="primary">保存</button></div>
+</form>{{end}}
+{{else}}
+<small class="muted">批准队长退出或剩余人数不足时，队伍将解散，成绩同步删除。</small>
+<div class="table-wrap"><table><thead><tr><th>队名</th><th>队员</th><th>QQ</th>{{range .Data.Race.Fields}}<th>{{.}}</th>{{end}}<th>退出申请</th></tr></thead>
+<tbody>{{range $g:=.Data.Entries}}{{range .Members}}
+<tr><td>{{$g.Team}}</td><td>{{.Name}}{{if .Captain}} <span class="badge">队长</span>{{end}}</td><td>{{.QQ}}</td>
+{{range .Answers}}<td>{{.}}</td>{{end}}
+<td>{{if eq .Withdrawal "pending"}}<form method="post" class="row">{{template "csrf" $}}<input type="hidden" name="user" value="{{.ID}}">
+<input type="hidden" name="team" value="{{$g.ID}}"><button name="decision" value="approve" class="danger" data-confirm="批准 {{.Name}} 退出 {{$g.Team}}？队长退出或人数不足将解散整队并删除成绩。">批准退出</button><button name="decision" value="reject">驳回</button></form>
+{{else if eq .Withdrawal "rejected"}}已驳回{{else}}—{{end}}</td></tr>
+{{end}}{{end}}</tbody></table></div>
+{{end}}</div>{{template "foot" .}}{{end}}

@@ -1,0 +1,72 @@
+{{define "admin"}}{{template "head" .}}
+<h1>管理后台</h1>
+<div class="grid">
+{{if or (can .User "system.users") (can .User "system.grant") (can .User "system.mail") (can .User "system.log")}}
+<section class="stack panel"><h2>系统</h2>
+{{if or (can .User "system.users") (can .User "system.grant")}}<a href="/admin/users">用户与权限</a>{{end}}
+{{if eq .User.Role "root"}}<a href="/admin/defaults">普通用户默认权限</a>{{end}}
+{{if can .User "system.mail"}}<a href="/admin/mail">邮件服务</a>{{end}}
+{{if can .User "system.log"}}<a href="/admin/log">操作日志</a>{{end}}</section>{{end}}
+<section class="stack panel"><h2>论坛</h2>
+<a href="/tech">技术交流</a>{{if can .User "tech.moderate"}}<a href="/tech?view=review">技术交流 · 待审核</a>{{end}}
+<a href="/docs">教程资料</a>{{if can .User "docs.moderate"}}<a href="/docs?view=review">教程资料 · 待审核</a>{{end}}
+{{if can .User "forum.words"}}<a href="/admin/words">敏感词</a>{{end}}</section>
+<section class="stack panel"><h2>校赛</h2>
+<a href="/races">比赛列表</a>{{if can .User "race.manage"}}<a href="/races/new">创建比赛</a>{{end}}</section>
+</div>{{template "foot" .}}{{end}}
+{{define "admin_nav"}}<div class="spread"><h1>{{.Title}}</h1><a href="/admin">管理后台</a></div>{{end}}
+{{define "admin_pages"}}{{if or .Prev .Next}}<div class="pagination">
+{{if .Prev}}<a class="btn" href="?page={{.Prev}}&q={{.Search}}">上一页</a>{{end}}
+{{if .Next}}<a class="btn" href="?page={{.Next}}&q={{.Search}}">下一页</a>{{end}}</div>{{end}}{{end}}
+{{define "role"}}{{if eq . "root"}}最高管理员{{else if eq . "admin"}}管理员{{else}}普通用户{{end}}{{end}}
+{{define "admin_users"}}{{template "head" .}}{{template "admin_nav" .}}
+<form class="row" method="get"><input name="q" value="{{.Data.Search}}" placeholder="ID、昵称{{if can .User "system.users"}}、姓名、学号、QQ 或邮箱{{end}}" size="32" maxlength="80" aria-label="搜索用户"><button>搜索</button></form>
+<div class="panel list">{{range .Data.Items}}
+<div class="item spread"><div><a href="/admin/users/{{.ID}}"><strong>{{.Nickname}}</strong></a> <small>#{{.ID}}</small>
+{{if can $.User "system.users"}} · {{.Name}} · {{.StudentID}}{{end}}</div>
+<div class="row">{{if .Disabled}}<span class="danger">已停用</span>{{end}}<span class="badge">{{template "role" .Role}}</span><a href="/admin/users/{{.ID}}">查看 ›</a></div></div>
+{{else}}<div class="empty">未找到用户</div>{{end}}</div>{{template "admin_pages" .Data}}{{template "foot" .}}{{end}}
+{{define "admin_log"}}{{template "head" .}}{{template "admin_nav" .}}
+<section class="panel list">{{range .Data.Logs}}<div class="item"><div class="spread"><strong>{{.Action}}</strong><small>{{.Actor}} · {{timefmt .At}}</small></div>{{.Detail}}</div>{{else}}<div class="empty">暂无操作</div>{{end}}</section>
+{{template "admin_pages" .Data}}{{template "foot" .}}{{end}}
+{{define "admin_settings"}}{{template "head" .}}
+{{$x:=.Data.Target}}
+<div class="spread"><h1>{{if .Data.Defaults}}普通用户默认权限{{else}}{{$x.Nickname}} <small>#{{$x.ID}} · {{template "role" $x.Role}}</small>{{end}}</h1><a href="/admin/users">用户管理</a></div>
+{{if .Data.Search}}<div class="notice">{{.Data.Search}}</div>{{end}}
+{{if and (not .Data.Defaults) (can .User "system.users")}}
+<section class="panel stack">
+<div class="spread"><h2>注册资料 {{if $x.Verified}}<span class="badge">邮箱已验证</span>{{end}}</h2>
+{{if .Data.CanEdit}}<form method="post">{{template "csrf" .}}<input type="hidden" name="action" value="disable">
+{{if $x.Disabled}}<button name="disabled" value="false">恢复账号</button>{{else}}<button class="danger" name="disabled" value="true" data-confirm="停用此账号并退出该用户所有设备？">停用账号</button>{{end}}</form>{{end}}</div>
+{{if .Data.CanEdit}}
+<form class="stack" method="post">{{template "csrf" .}}<input type="hidden" name="action" value="profile">
+<div class="grid">
+<label>真实姓名<input name="name" required value="{{$x.Name}}"></label>
+<label>论坛昵称<input name="nickname" required value="{{$x.Nickname}}"></label>
+<label>学号<input name="student_id" required value="{{$x.StudentID}}"></label>
+<label>年级<input name="grade" required value="{{$x.Grade}}"></label>
+<label>专业班级<input name="class" required value="{{$x.Class}}"></label>
+<label>手机号<input name="phone" required value="{{$x.Phone}}"></label>
+<label>QQ<input name="qq" required value="{{$x.QQ}}"></label>
+<label>邮箱<input name="email" type="email" required value="{{$x.Email}}"></label>
+</div>
+<div><button data-confirm="保存后此用户需要重新登录，修改邮箱将清除验证状态。">保存资料</button></div>
+</form>
+{{else}}<div class="row">{{$x.Name}} · {{$x.StudentID}} · {{$x.Grade}} 级 · {{$x.Class}} · {{$x.Phone}} · QQ {{$x.QQ}} · {{$x.Email}}</div>{{end}}</section>{{end}}
+{{if .Data.CanGrant}}
+<form class="panel stack" method="post">{{template "csrf" .}}<input type="hidden" name="action" value="permissions">
+{{if not .Data.Defaults}}
+{{if eq .User.Role "root"}}<label>系统角色<select name="role"><option value="user">普通用户</option><option value="admin" {{if eq $x.Role "admin"}}selected{{end}}>管理员</option></select></label>
+<small>管理员需单独授权。授予版块审核权限即可担任版主。</small>{{end}}
+<h2>单独授权</h2>{{end}}
+{{$group:=""}}{{range .Data.Perms}}
+{{if ne $group .Group}}{{if $group}}</div>{{end}}<h3>{{.Group}}</h3><div class="grid">{{$group = .Group}}{{end}}
+<label>{{.Name}}<select name="{{.Key}}">
+{{if not $.Data.Defaults}}<option value="inherit">跟随默认（{{if .Base}}允许{{else}}禁止{{end}}）</option>{{end}}
+<option value="true" {{if or (and $.Data.Defaults .Base) (eq .Setting "true")}}selected{{end}}>允许</option>
+<option value="false" {{if or (and $.Data.Defaults (not .Base)) (eq .Setting "false")}}selected{{end}}>禁止</option>
+</select></label>{{end}}</div>
+<div><button class="primary" {{if .Data.Defaults}}data-confirm="更改将影响所有跟随默认设置的用户，确认保存？"{{end}}>保存权限</button></div>
+</form>
+{{else}}<div class="notice">你无法修改该账号的权限。</div>{{end}}
+{{template "foot" .}}{{end}}

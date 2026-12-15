@@ -1,0 +1,8 @@
+.auth-box,.auth-wide{width:100%;max-width:26rem;margin:1rem auto;overflow-wrap:anywhere}
+.auth-wide{max-width:42rem}
+.auth-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}
+.auth-image{display:flex;align-items:center;gap:.7rem}
+.auth-image img{border-radius:4px}
+.auth-image input{max-width:8rem}
+.auth-wide details[open] summary{margin-bottom:.7rem}
+@media(max-width:520px){.auth-fields{grid-template-columns:1fr}.auth-box,.auth-wide{margin:.3rem auto}}

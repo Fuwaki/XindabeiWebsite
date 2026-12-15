@@ -1,0 +1,14 @@
+.race-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:10px;align-items:end}
+.race-grid>*{min-width:0}
+.race-line{border-top:1px solid color-mix(in srgb,currentColor 14%,transparent);padding-top:12px}
+.race-size{display:inline-block}.race-text{white-space:pre-wrap;overflow-wrap:anywhere}
+input.race-score{width:9em}
+a.btn.race-highlight{font-weight:700;color:#a6440b;background:#fff1da;border-color:#e7b986}
+[data-theme=dark] a.btn.race-highlight{color:#ffc17b;background:#392c1d;border-color:#805933}
+[data-theme=dark] a.btn.race-highlight{background:#422e17;color:#ffc988;border-color:#75552c}
+#race-board td:last-child,#race-board td:first-child{font-weight:700;font-variant-numeric:tabular-nums}
+[data-theme=dark] a.btn.race-highlight{background:#422e17;color:#ffc988;border-color:#75552c}
+#race-board td:last-child,#race-board th:last-child{text-align:right}
+#race-board th{white-space:nowrap}
+#race-board td{overflow-wrap:anywhere}
+#race-empty[hidden],#tracks [hidden]{display:none}

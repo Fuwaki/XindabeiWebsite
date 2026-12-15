@@ -1,0 +1,14 @@
+.forum-search{display:flex;gap:.35rem;max-width:100%}
+.forum-search button{white-space:nowrap}
+.forum-search input{width:12rem;min-width:0}
+.forum-entry .small{margin-top:4px;gap:3px 8px}
+.forum-pins .item{gap:4px}
+.forum-name{font-size:1rem;font-weight:550;overflow-wrap:anywhere}
+.forum-preview{margin:.3rem 0;overflow-wrap:anywhere}
+.forum-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}
+.forum-topic h1{overflow-wrap:anywhere}
+.forum-image img{display:block;max-width:100%;max-height:72vh}
+.forum-act summary{cursor:pointer;font-size:.875rem}
+.forum-reply:target{outline:2px solid currentColor;outline-offset:-2px}
+.forum-reply,#reply{scroll-margin-top:5rem}
+@media(max-width:580px){.forum-search,.forum-search input{width:100%}}

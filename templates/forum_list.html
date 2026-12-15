@@ -1,0 +1,74 @@
+{{define "forum_pager"}}
+{{if or .Prev .Next}}<nav class="pagination">{{if .Prev}}<a class="btn" href="{{.Prev}}">上一页</a>{{end}}<span>第 {{.Page}} 页</span>{{if .Next}}<a class="btn" href="{{.Next}}">下一页</a>{{end}}</nav>{{end}}
+{{end}}
+
+{{define "forum_list"}}{{template "head" .}}
+{{with .Data}}
+<div class="spread">
+<h1>{{.Title}}</h1>
+{{if .Post}}<a class="btn primary" href="/{{.Code}}/new">＋ 发帖</a>{{else if not .UID}}<a class="btn primary" href="/login?next=/{{.Code}}/new">登录发帖</a>{{end}}
+</div>
+<div class="spread forum-tools">
+<nav class="tabs">
+<a href="/{{.Code}}" {{if eq .View ""}}class="active"{{end}}>最新讨论</a>
+{{if .UID}}<a href="/{{.Code}}?view=mine" {{if eq .View "mine"}}class="active"{{end}}>我的发布</a>{{end}}
+{{if .Moderate}}<a href="/{{.Code}}?view=review" {{if eq .View "review"}}class="active"{{end}}>待审核</a>{{end}}
+</nav>
+<form class="forum-search" method="get" action="/{{.Code}}">
+{{if .View}}<input type="hidden" name="view" value="{{.View}}">{{end}}
+<input type="search" name="q" placeholder="搜索标题" aria-label="搜索标题" value="{{.Query}}" maxlength="80">
+<button>搜索</button>
+</form>
+</div>
+
+{{if .Pinned}}
+<section class="panel forum-pins">
+{{range .Pinned}}<div class="item spread">
+<div class="forum-name"><span class="badge">置顶</span> <a href="/{{$.Data.Code}}/p/{{.ID}}">{{.Title}}</a></div>
+<span class="muted small">{{.Nickname}} · {{.Replies}} 回复</span>
+</div>{{end}}
+</section>
+{{end}}
+
+<section class="panel list">
+{{range .Items}}
+<article class="item forum-entry">
+<div class="spread">
+<div class="forum-name">{{if .Pending}}<span class="badge">待审核</span> {{else if .Pinned}}<span class="badge">置顶</span> {{end}}
+{{if .Parent}}<span class="muted small">回复</span> {{end}}<a href="/{{$.Data.Code}}/p/{{.ID}}">{{.Title}}</a></div>
+</div>
+{{if .Body}}<p class="forum-preview">{{.Body}}</p>{{end}}
+<div class="spread small"><span>{{.Nickname}} · {{timefmt .Created}}{{if .Images}} · {{len .Images}} 张图片{{end}}</span>{{if not .Parent}}<span>{{.Likes}} 赞 · {{.Replies}} 回复</span>{{end}}</div>
+</article>
+{{else}}
+<div class="empty">{{if .Query}}没有匹配的标题{{else if eq .View "review"}}没有待审核内容{{else if eq .View "mine"}}还没有发布内容{{else if .Pinned}}暂无其他主题{{else}}暂无主题{{end}}</div>
+{{end}}
+</section>
+{{template "forum_pager" .}}
+{{end}}{{template "foot" .}}{{end}}
+
+{{define "forum_new"}}{{template "head" .}}
+<div class="spread"><h1>发布主题</h1><a href="/{{.Data.Code}}">{{.Data.Title}}</a></div>
+<form method="post" class="panel stack" {{if .Data.Upload}}enctype="multipart/form-data"{{end}}>
+{{template "csrf" .}}
+<label>标题<input name="title" maxlength="100" required></label>
+<label>正文<textarea name="body" rows="12" maxlength="20000" required></textarea></label>
+{{if .Data.Upload}}
+<label>添加图片<input type="file" multiple name="images" accept="image/jpeg,image/png"></label>
+<span class="muted small" id="image-hint" aria-live="polite">最多 3 张 JPEG 或 PNG，压缩后每张不超过 3 MB、800 万像素。</span><script defer src="{{asset "forum.js"}}"></script>
+{{end}}
+<div class="row"><button class="primary">发布主题</button><a href="/{{.Data.Code}}">取消</a></div>
+</form>
+{{template "foot" .}}{{end}}
+
+{{define "forum_words"}}{{template "head" .}}
+<div class="spread"><h1>敏感词</h1><a href="/admin">返回管理后台</a></div>
+{{if .Data.Saved}}<p class="notice">已保存</p>{{end}}
+<form method="post" class="panel stack">
+{{template "csrf" .}}
+<label>每行一个词，含敏感词的主题及回复需审核后发布。
+<textarea name="words" rows="16" maxlength="20000" required>{{.Data.Words}}</textarea></label>
+<div><button class="primary">保存</button></div>
+</form>
+{{template "foot" .}}{{end}}
+

@@ -1,0 +1,39 @@
+{{define "races"}}{{template "head" .}}
+<div class="stack">
+<div class="spread"><h1>校赛报名</h1>{{if can .User "race.manage"}}<a class="btn primary" href="/races/new">创建比赛</a>{{end}}</div>
+{{if .Data.Mine}}
+<section class="panel stack"><h2>我的报名</h2>
+{{range .Data.Mine}}<div class="spread race-line">
+<div><strong>{{.Team}}</strong> {{if .Captain}}<span class="badge">队长</span>{{end}}<div class="muted small">{{.Title}} · {{.Track}}</div></div>
+<div class="actions">
+{{if and .Board (can $.User "race.board")}}<a class="btn race-highlight" href="/tracks/{{.TrackID}}/board">实时排行榜</a>{{end}}
+{{if eq .Withdrawal "pending"}}<span class="tag">退出审核中</span>
+{{else if can $.User "race.signup"}}
+<details><summary>{{if eq .Withdrawal "rejected"}}退出未获批 · 再次{{end}}申请退出</summary>
+<form class="stack" method="post" action="/tracks/{{.TrackID}}/withdraw">{{template "csrf" $}}
+<small>队长退出或低于最低人数将解散队伍。</small>
+<button class="danger">提交退出申请</button></form></details>
+{{end}}</div></div>
+{{end}}</section>{{end}}
+{{range $e:=.Data.Races}}
+<section class="panel stack">
+<div class="spread"><div class="row"><h2>{{.Title}}</h2><span class="badge">{{.Status}}</span></div>
+{{if can $.User "race.manage"}}<a href="/races/{{.ID}}/edit">比赛设置</a>{{end}}</div>
+<div class="small muted">报名 {{timefmt .Start}} 至 {{timefmt .End}} <span class="race-size">· 每队 {{.Min}}{{if ne .Min .Max}}–{{.Max}}{{end}} 人</span></div>
+{{if .Details}}<div class="race-text">{{.Details}}</div>{{end}}
+{{range .Tracks}}<div class="spread race-line">
+<div><strong>{{.Name}}</strong> <span class="muted small">{{.Count}} 队 · {{.Unit}} · {{if .Asc}}越低越好{{else}}越高越好{{end}}</span></div>
+<div class="actions">
+{{if can $.User "race.entries"}}<a href="/tracks/{{.ID}}/entries">报名表{{if .Requests}} ({{.Requests}} 待审){{end}}</a>{{end}}
+{{if can $.User "race.score"}}<a href="/tracks/{{.ID}}/score">录成绩</a>{{end}}
+{{if and $e.Board (or (not $.User) (can $.User "race.board"))}}<a class="btn race-highlight" href="/tracks/{{.ID}}/board">实时排行榜</a>{{end}}
+{{$joined:=false}}{{$id:=.ID}}{{range $.Data.Mine}}{{if eq .TrackID $id}}{{$joined = true}}{{end}}{{end}}
+{{if $joined}}<span class="tag">已报名</span>{{else if and $e.Open (or (not $.User) (can $.User "race.signup"))}}<a class="btn primary" href="/tracks/{{.ID}}/signup">立即报名</a>{{end}}
+</div></div>{{end}}</section>
+{{else}}<div class="panel empty">暂无比赛</div>{{end}}
+<div class="pagination">{{if .Data.Prev}}<a href="/races?p={{.Data.Prev}}">上一页</a>{{end}} {{if .Data.Next}}<a href="/races?p={{.Data.Next}}">下一页</a>{{end}}</div>
+</div>{{template "foot" .}}{{end}}
+
+{{define "race_title"}}<div class="spread">
+<div><a class="small" href="/races">校赛报名</a><h1>{{.Data.Race.Title}} · {{.Data.Track.Name}}</h1></div>
+</div>{{end}}

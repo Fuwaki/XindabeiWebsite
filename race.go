@@ -1,0 +1,314 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+)
+
+type raceApp struct {
+	*App
+	hub raceHub
+}
+type race struct {
+	ID             int64
+	Title, Details string
+	Start, End     time.Time
+	Min, Max       int
+	Fields         []string
+	Board          bool
+	Tracks         []raceTrack
+}
+type raceTrack struct {
+	ID              int64
+	Name, Unit      string
+	Asc             bool
+	Version         int64
+	Count, Requests int
+}
+
+var raceZone = time.FixedZone("CST", 8*3600)
+
+func (e race) Open() bool { now := time.Now(); return !now.Before(e.Start) && now.Before(e.End) }
+func (e race) Status() string {
+	if e.Open() {
+		return "报名中"
+	}
+	if time.Now().Before(e.Start) {
+		return "未开始"
+	}
+	return "报名结束"
+}
+func (e race) Begin() string  { return e.Start.In(raceZone).Format("2006-01-02T15:04") }
+func (e race) Finish() string { return e.End.In(raceZone).Format("2006-01-02T15:04") }
+func (e race) Extras() string { return strings.Join(e.Fields, "，") }
+
+func (a *App) raceRoutes(mux *http.ServeMux) {
+	s := &raceApp{App: a}
+	route := func(pattern, permission string, fn http.HandlerFunc) {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			u := current(r)
+			if !(permission == "race.read" && u == nil) && !u.Can(permission) {
+				if u == nil && r.Method == "GET" && !strings.HasSuffix(r.URL.Path, "/events") {
+					http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.Path), 303)
+					return
+				}
+				fail(w, r, 403, "无此竞赛权限")
+				return
+			}
+			if r.Method == "POST" && !s.allow(fmt.Sprintf("%s:%d", permission, u.ID), map[string]int{"race.signup": 15, "race.manage": 30, "race.entries": 120, "race.score": 180}[permission], time.Minute) {
+				fail(w, r, 429, "操作频繁，请稍后再试")
+				return
+			}
+			fn(w, r)
+		})
+	}
+	route("GET /races", "race.read", s.list)
+	for _, path := range []string{"/races/new", "/races/{id}/edit"} {
+		route("GET "+path, "race.manage", s.edit)
+		route("POST "+path, "race.manage", s.save)
+	}
+	route("GET /tracks/{id}/signup", "race.signup", s.signup)
+	route("POST /tracks/{id}/signup", "race.signup", s.change(s.register))
+	route("POST /tracks/{id}/withdraw", "race.signup", s.change(s.withdraw))
+	route("GET /tracks/{id}/entries", "race.entries", s.roster)
+	route("POST /tracks/{id}/entries", "race.entries", s.change(s.decide))
+	route("GET /tracks/{id}/score", "race.score", s.roster)
+	route("POST /tracks/{id}/score", "race.score", s.change(s.score))
+	route("GET /tracks/{id}/board", "race.board", s.board)
+	route("GET /tracks/{id}/events", "race.board", s.events)
+}
+func raceID(v string) int64 {
+	x, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || x < 1 {
+		return 0
+	}
+	return x
+}
+func raceText(v string, n int) bool {
+	return v != "" && utf8.ValidString(v) && utf8.RuneCountInString(v) <= n && strings.IndexFunc(v, unicode.IsControl) < 0
+}
+
+type raceProblem string
+
+func (p raceProblem) Error() string { return string(p) }
+func raceError(w http.ResponseWriter, r *http.Request, err error) {
+	if p, ok := err.(raceProblem); ok {
+		fail(w, r, 400, string(p))
+		return
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		fail(w, r, 404, "比赛或赛道不存在")
+		return
+	}
+	log.Printf("race %s: %v", r.Pattern, err)
+	fail(w, r, 500, "竞赛数据读取或保存失败")
+}
+
+type raceMine struct {
+	TrackID                        int64
+	Title, Track, Team, Withdrawal string
+	Captain, Board                 bool
+}
+type raceList struct {
+	Mine       []raceMine
+	Races      []*race
+	Prev, Next int
+}
+
+const raceCols = "r.id,r.title,r.details,r.reg_start,r.reg_end,r.minimum,r.maximum,r.fields,r.board"
+
+func (e *race) dest() []any {
+	return []any{&e.ID, &e.Title, &e.Details, &e.Start, &e.End, &e.Min, &e.Max, &e.Fields, &e.Board}
+}
+func (s *raceApp) list(w http.ResponseWriter, r *http.Request) {
+	var d raceList
+	ctx := r.Context()
+	if u := current(r); u != nil {
+		rows, err := s.db.Query(ctx, `SELECT t.id,r.title,t.name,g.name,m.withdrawal,m.position=1,r.board
+  FROM race_members m JOIN race_teams g ON g.id=m.team_id JOIN race_tracks t ON t.id=m.track_id JOIN races r ON r.id=t.race_id
+  WHERE user_id=$1 ORDER BY r.reg_end DESC,t.id`, u.ID)
+		if err == nil {
+			d.Mine, err = pgx.CollectRows(rows, pgx.RowToStructByPos[raceMine])
+		}
+		if err != nil {
+			raceError(w, r, err)
+			return
+		}
+	}
+	p := int(raceID(r.URL.Query().Get("p")))
+	if p < 1 || p > 100000 {
+		p = 1
+	}
+	d.Prev = p - 1
+	rows, err := s.db.Query(ctx, `SELECT `+raceCols+`,t.id,t.name,t.unit,t.ascending,
+ (SELECT count(*) FROM race_teams WHERE track_id=t.id),
+ (SELECT count(*) FROM race_members WHERE track_id=t.id AND withdrawal='pending')
+ FROM (SELECT * FROM races ORDER BY reg_end>=now() DESC, reg_end DESC,id DESC LIMIT 11 OFFSET $1) r
+ JOIN race_tracks t ON t.race_id=r.id ORDER BY r.reg_end>=now() DESC,r.reg_end DESC,r.id DESC,t.id`, 10*(p-1))
+	if err != nil {
+		raceError(w, r, err)
+		return
+	}
+	defer rows.Close()
+	var last *race
+	for rows.Next() {
+		var e race
+		var t raceTrack
+		if err = rows.Scan(append(e.dest(), &t.ID, &t.Name, &t.Unit, &t.Asc, &t.Count, &t.Requests)...); err != nil {
+			raceError(w, r, err)
+			return
+		}
+		if last == nil || last.ID != e.ID {
+			if len(d.Races) == 10 {
+				d.Next = p + 1
+				break
+			}
+			last = &e
+			d.Races = append(d.Races, last)
+		}
+		last.Tracks = append(last.Tracks, t)
+	}
+	rows.Close()
+	if rows.Err() != nil {
+		raceError(w, r, rows.Err())
+		return
+	}
+	s.render(w, r, "races", "校赛报名", "races", d)
+}
+
+func (s *raceApp) edit(w http.ResponseWriter, r *http.Request) {
+	now := time.Now()
+	e := race{Start: now, End: now.AddDate(0, 0, 14), Min: 1, Max: 3, Board: true, Tracks: []raceTrack{{Unit: "s", Asc: true}}}
+	if r.PathValue("id") != "" {
+		ctx := r.Context()
+		err := s.db.QueryRow(ctx, "SELECT "+raceCols+" FROM races r WHERE r.id=$1", raceID(r.PathValue("id"))).Scan(e.dest()...)
+		if err != nil {
+			raceError(w, r, err)
+			return
+		}
+		rows, err := s.db.Query(ctx, "SELECT id,name,unit,ascending,revision,0,0 FROM race_tracks WHERE race_id=$1 ORDER BY id", e.ID)
+		if err == nil {
+			e.Tracks, err = pgx.CollectRows(rows, pgx.RowToStructByPos[raceTrack])
+		}
+		if err != nil {
+			raceError(w, r, err)
+			return
+		}
+	}
+	s.render(w, r, "race_edit", "比赛设置", "races", e)
+}
+func raceForm(r *http.Request) (race, error) {
+	get := func(k string) string { return strings.TrimSpace(r.PostFormValue(k)) }
+	e := race{ID: raceID(r.PathValue("id")), Title: get("title"), Details: get("details"), Board: get("board") == "on", Fields: []string{}}
+	if r.PathValue("id") != "" && e.ID == 0 {
+		return e, pgx.ErrNoRows
+	}
+	e.Start, _ = time.ParseInLocation("2006-01-02T15:04", get("start"), raceZone)
+	e.End, _ = time.ParseInLocation("2006-01-02T15:04", get("end"), raceZone)
+	if !raceText(e.Title, 80) || utf8.RuneCountInString(e.Details) > 2000 || e.Start.IsZero() || !e.End.After(e.Start) {
+		return e, raceProblem("检查比赛名称、说明和报名时间")
+	}
+	if e.ID != 0 {
+		return e, nil
+	}
+	e.Min = int(raceID(get("min")))
+	e.Max = int(raceID(get("max")))
+	if e.Min < 1 || e.Max < e.Min || e.Max > 30 {
+		return e, raceProblem("人数范围须在 1 到 30 之间")
+	}
+	used := map[string]bool{"姓名": true, "QQ": true}
+	for _, key := range strings.FieldsFunc(get("fields"), func(c rune) bool { return strings.ContainsRune("，,、\r\n", c) }) {
+		key = strings.TrimSpace(key)
+		if !raceText(key, 24) || used[key] || len(e.Fields) >= 12 {
+			return e, raceProblem("附加字段最多 12 个，每项 1–24 字，不可重复或包含姓名、QQ")
+		}
+		used[key] = true
+		e.Fields = append(e.Fields, key)
+	}
+	names, units, dirs := r.PostForm["track"], r.PostForm["unit"], r.PostForm["order"]
+	if len(names) == 0 || len(names) > 30 || len(names) != len(units) || len(names) != len(dirs) {
+		return e, raceProblem("请设置 1–30 条赛道")
+	}
+	used = map[string]bool{}
+	for i, v := range names {
+		t := raceTrack{Name: strings.TrimSpace(v), Unit: strings.TrimSpace(units[i]), Asc: dirs[i] == "asc"}
+		if !raceText(t.Name, 48) || used[t.Name] || !raceText(t.Unit, 12) || (!t.Asc && dirs[i] != "desc") {
+			return e, raceProblem("请检查赛道名称、单位和排序，名称不可重复")
+		}
+		used[t.Name] = true
+		e.Tracks = append(e.Tracks, t)
+	}
+	return e, nil
+}
+func (s *raceApp) save(w http.ResponseWriter, r *http.Request) {
+	e, err := raceForm(r)
+	if err != nil {
+		raceError(w, r, err)
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		raceError(w, r, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	var changed []int64
+	if e.ID == 0 {
+		err = tx.QueryRow(ctx, `INSERT INTO races(title,details,reg_start,reg_end,minimum,maximum,fields,board)
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, e.Title, e.Details, e.Start, e.End, e.Min, e.Max, e.Fields, e.Board).Scan(&e.ID)
+		for _, t := range e.Tracks {
+			if err != nil {
+				break
+			}
+			_, err = tx.Exec(ctx, "INSERT INTO race_tracks(race_id,name,unit,ascending) VALUES ($1,$2,$3,$4)", e.ID, t.Name, t.Unit, t.Asc)
+		}
+	} else {
+		err = tx.QueryRow(ctx, "UPDATE races SET title=$1,details=$2,reg_start=$3,reg_end=$4,board=$5 WHERE id=$6 RETURNING id", e.Title, e.Details, e.Start, e.End, e.Board, e.ID).Scan(&e.ID)
+		if err == nil && !e.Board {
+			var rows pgx.Rows
+			rows, err = tx.Query(ctx, "SELECT id FROM race_tracks WHERE race_id=$1", e.ID)
+			if err == nil {
+				changed, err = pgx.CollectRows(rows, pgx.RowTo[int64])
+			}
+		}
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		raceError(w, r, err)
+		return
+	}
+	for _, id := range changed {
+		s.hub.publish(id, raceEvent{})
+	}
+	s.audit(r, "race.manage", fmt.Sprint(e.ID))
+	http.Redirect(w, r, "/races", 303)
+}
+
+type raceQuerier interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func raceTrackInfo(ctx context.Context, q raceQuerier, id int64, lock bool) (race, raceTrack, error) {
+	var e race
+	var t raceTrack
+	sql := "SELECT " + raceCols + ",t.id,t.name,t.unit,t.ascending,t.revision FROM races r JOIN race_tracks t ON r.id=t.race_id WHERE t.id=$1"
+	if lock {
+		sql += " FOR SHARE OF r FOR UPDATE OF t"
+	}
+	err := q.QueryRow(ctx, sql, id).Scan(append(e.dest(), &t.ID, &t.Name, &t.Unit, &t.Asc, &t.Version)...)
+	return e, t, err
+}
