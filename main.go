@@ -109,10 +109,10 @@ func main() {
 		switch os.Args[1] {
 		case "check":
 			err = schema.Check(ctx, db, web.Defaults())
-		case "probe":
-			err = probe(addr)
+		case "probe", "live":
+			err = probe(addr, os.Args[1] == "probe")
 		default:
-			err = errors.New("用法 smartcar [version|check|probe|admin|keygen]")
+			err = errors.New("用法 smartcar [version|check|probe|live|admin|keygen]")
 		}
 		if err != nil {
 			log.Fatal(err)
@@ -123,7 +123,15 @@ func main() {
 	if err = schema.Apply(ctx, db, web.Defaults()); err != nil {
 		log.Fatal(err)
 	}
-	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 40 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384, BaseContext: func(net.Listener) context.Context { return ctx }}
+	srv := &http.Server{
+		Addr: addr, Handler: handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      40 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    16384,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+	}
 	go accounts.New(a).MailWorker(ctx)
 	done := make(chan struct{})
 	go func() {
@@ -140,14 +148,18 @@ func main() {
 	<-done
 }
 
-func probe(addr string) error {
+func probe(addr string, ready bool) error {
+	path := "/healthz"
+	if ready {
+		path = "/readyz"
+	}
 	client := http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := client.Get("http://" + addr + "/readyz")
+	resp, err := client.Get("http://" + addr + path)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != 204 || resp.Header.Get("X-Smartcar-Version") != version {
+	if resp.StatusCode != 204 || ready && resp.Header.Get("X-Smartcar-Version") != version {
 		return errors.New("服务尚未就绪或版本不一致")
 	}
 	return nil
