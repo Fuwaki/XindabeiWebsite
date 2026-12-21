@@ -30,18 +30,35 @@
 {{template "browser_notice"}}
 <div id="site" hidden inert>
 <header class="bar"><div class="wrap top">
-<a class="brand" href="/" title="湖南科技大学 · {{siteName}}"><img width="38" height="38" alt="" src="{{asset "mark.svg"}}"><span>{{siteName}}</span></a>
+<a class="brand" href="/" data-nav title="湖南科技大学 · {{siteName}}">{{siteName}}</a>
 <nav class="mainnav" aria-label="主导航">
-<a href="/races" {{if eq .Active "races"}}aria-current="page"{{end}}>竞赛报名</a>
-<a href="/submissions" {{if eq .Active "submissions"}}aria-current="page"{{end}}>成绩提交</a>
-<a href="/boards" {{if eq .Active "boards"}}aria-current="page"{{end}}>排行榜</a>
+<a href="/races" data-nav {{if eq .Active "races"}}aria-current="page"{{end}}>竞赛报名</a>
+<a href="/submissions" data-nav {{if eq .Active "submissions"}}aria-current="page"{{end}}>成绩提交</a>
+<a href="/boards" data-nav {{if eq .Active "boards"}}aria-current="page"{{end}}>排行榜</a>
+<span class="nav-glide" aria-hidden="true"></span>
 </nav>
 <div class="usernav">
-<button id="theme" title="切换亮色或深色" aria-label="切换亮色或深色"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8"><path class="moon" d="M21 13A9 9 0 0 1 11 3 9 9 0 1 0 21 13Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3"/></g></svg></button>
-{{if .User}}{{if and (staff .User) (not .User.Temporary)}}<a href="/admin">管理</a>{{end}}<a class="me" title="个人资料" href="/account">{{or .User.Name "个人资料"}}</a>
-{{else}}<a href="/login">登录</a><a class="btn primary" href="/register">注册</a>{{end}}
+<span class="sys-clock" id="sys-clock" title="北京时间" aria-hidden="true">--:--:--</span>
+<button id="theme" title="切换亮色或深色" aria-label="切换亮色或深色"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><path class="moon" d="M21 13A9 9 0 0 1 11 3 9 9 0 1 0 21 13Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3"/></g></svg></button>
+{{if .User}}{{if and (staff .User) (not .User.Temporary)}}<a class="nav-link" href="/admin">管理</a>{{end}}<a class="me" title="个人资料" href="/account">{{or .User.Name "个人资料"}}</a>
+{{else}}<a class="nav-link" href="/login" data-sheet>登录</a><a class="btn poster-reg" href="/register" data-sheet>注册</a>{{end}}
 </div></div></header>
 <dialog id="feedback" aria-labelledby="feedback-text"><p id="feedback-text">{{.Alert}}</p><form method="dialog"><button class="primary">知道了</button></form></dialog>
 <main class="wrap stack">{{end}}
-{{define "foot"}}</main><footer class="wrap small muted">湖南科技大学 · 信息学院创新中心</footer></div></body></html>{{end}}
+{{define "foot"}}</main><footer class="foot-bar"><div class="wrap foot-in small muted"><span>湖南科技大学 · 信息学院创新中心</span></div></footer></div>
+<div id="stage-veil" class="stage-veil" hidden></div>
+<aside id="stage-sheet" class="stage-sheet" role="dialog" aria-modal="true" aria-label="详情展开层" hidden>
+  <div class="sheet-bar">
+    <div class="sheet-bar-left">
+      <button type="button" class="sheet-close" id="sheet-close" aria-label="收起">‹ 收起</button>
+      <div class="sheet-tabs" id="sheet-tabs" role="tablist"></div>
+    </div>
+    <div class="sheet-bar-right">
+      <a class="sheet-full" id="sheet-full" href="#">全屏 ↗</a>
+    </div>
+  </div>
+  <div class="sheet-progress" id="sheet-progress" aria-hidden="true"></div>
+  <div class="sheet-body" id="sheet-body"></div>
+</aside>
+</body></html>{{end}}
 {{define "csrf"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}

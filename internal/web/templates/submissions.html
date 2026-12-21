@@ -1,45 +1,120 @@
 {{define "submissions"}}{{template "head" .}}
-<div class="spread"><h1>成绩提交</h1><a href="/races">竞赛报名</a></div>
-{{range .Data}}
-<section class="panel stack">
-<div class="spread"><h2>{{.Title}} · {{.Track}}</h2><span class="badge">{{.Status}}</span></div>
-<div class="small muted">{{timefmt .Start}} 至 {{timefmt .End}}</div>
-<div class="spread"><span><strong>{{.Team}}</strong> · 已提交 {{.Attempts}} / {{.Limit}} 次{{if .Score}} · 当前成绩 {{.Score}} {{.Unit}}{{end}}</span>
-<div class="actions">{{if and .Board (can $.User "race.board")}}<a href="/tracks/{{.TrackID}}/board">实时排行榜</a>{{end}}
-<a class="btn{{if .Allowed}} primary{{end}}" href="/tracks/{{.TrackID}}/submit">{{if .Allowed}}提交成绩{{else}}查看记录{{end}}</a></div></div>
+<section class="poster-bleed poster-hero poster-compact">
+  <div class="wrap poster-in">
+    <div class="poster-top spread">
+      <div class="poster-kicker">湖南科技大学信息学院 · 赛场提交</div>
+      <a class="poster-ghost" href="/races" data-nav>竞赛报名</a>
+    </div>
+    <h1 class="poster-title">成绩提交</h1>
+  </div>
 </section>
-{{else}}<div class="empty panel">暂无已报名的无裁判赛道</div>{{end}}
+
+<div class="editorial-board">
+  {{if .Data}}
+  <div class="poster-tracks">
+  {{range .Data}}
+  <article class="poster-track" data-track="{{.Track}}" data-track-group="{{.TrackID}}">
+    <div class="pt-left">
+      <span class="pt-num" aria-hidden="true"></span>
+      <div class="pt-info">
+        <div class="row small muted"><span>{{.Title}}</span><span class="badge">{{.Status}}</span></div>
+        <h2 class="pt-name">{{.Track}}</h2>
+        <div class="small muted">队伍：<strong>{{.Team}}</strong> · 已提交 {{.Attempts}} / {{.Limit}} 次 · <span class="mono-num">{{timefmt .Start}} — {{timefmt .End}}</span></div>
+      </div>
+    </div>
+    <div class="pt-right">
+      <div class="pt-count">
+        <span class="pt-count-val mono-num">{{if .Score}}{{.Score}}{{else}}—{{end}}</span>
+        {{if .Score}}<span class="pt-count-unit">{{.Unit}}</span>{{end}}
+      </div>
+      <div class="actions">
+        <a class="btn{{if .Allowed}} primary{{end}}" href="/tracks/{{.TrackID}}/submit" data-sheet data-tab-label="成绩提交">{{if .Allowed}}提交成绩 →{{else}}查看记录{{end}}</a>
+        {{if and .Board (can $.User "race.board")}}<a class="btn race-highlight" href="/tracks/{{.TrackID}}/board" data-sheet data-tab-label="实时排行榜">实时排行榜</a>{{end}}
+      </div>
+    </div>
+  </article>
+  {{end}}
+  </div>
+  {{else}}<div class="empty">暂无已报名的无裁判赛道</div>{{end}}
+</div>
 {{template "foot" .}}{{end}}
 
 {{define "submission"}}{{template "head" .}}
-<div class="spread"><a href="/submissions">‹ 成绩提交</a>{{if and .Data.Board (can .User "race.board")}}<a href="/tracks/{{.Data.TrackID}}/board">实时排行榜</a>{{end}}</div>
-<section class="stack panel">
-{{with .Data}}
-<div class="spread"><h1>{{.Title}} · {{.Track}}</h1><span class="badge">{{.Status}}</span></div>
-<div><strong>{{.Team}}</strong> · 已提交 {{.Attempts}} / {{.Limit}} 次{{if .Score}} · 当前成绩 {{.Score}} {{.Unit}}{{end}}</div>
-<div class="small muted">{{timefmt .Start}} 至 {{timefmt .End}}</div>
-{{if .Allowed}}
-<form method="post" class="stack">
-{{template "csrf" $}}<input type="hidden" name="team" value="{{.ID}}">
-{{if .Xinda}}
-{{template "cup_timing" .Track}}
-<script defer src="{{asset "timing.js"}}"></script>
-{{else}}<label>现场计时系统显示的成绩（{{.Unit}}）<input name="score" type="number" inputmode="decimal" required min="0" step="0.001" max="999999999.999"></label>{{end}}
-<div data-video="{{.ID}}" data-ready="{{.VideoID}}" data-pending="{{.Pending}}" data-kbps="{{.Kbps}}" data-seconds="{{.Seconds}}" data-codecs="{{asset "mediabunny.js"}}"></div>
-{{if .Xinda}}<small>视频须拍清两圈行驶过程和计时读数。榜单取加减秒后最快的有效成绩。视频默认仅供本队和裁判查看。</small>
-<label class="row small"><input type="checkbox" name="consent">全队及出镜者同意经审核后在站内榜单展示本次视频（选填，不影响成绩）</label>
-{{else}}<small>请拍清完整比赛过程和计时读数。提交后以最新一次有效成绩为准，榜单开放时有查看权限的用户可观看对应视频。</small>{{end}}
-<button type="submit" class="primary" disabled>提交成绩</button>
-</form>
-<script defer src="{{asset "video.js"}}"></script>
-{{end}}
-{{end}}
+<section class="poster-bleed poster-hero poster-compact">
+  <div class="wrap poster-in">
+    <div class="poster-top spread">
+      <div class="row poster-top-nav">
+        <a class="poster-back" data-smart-back href="/submissions">‹ 返回成绩提交</a>
+        <div class="track-switch" aria-label="同赛道视图">
+          <span class="is-active" aria-current="page">成绩提交</span>
+          {{if and .Data.Board (can .User "race.board")}}<a href="/tracks/{{.Data.TrackID}}/board" data-sheet-switch>实时排行榜</a>{{end}}
+        </div>
+      </div>
+      <span class="poster-stamp">{{.Data.Status}}</span>
+    </div>
+    <div class="poster-kicker">{{.Data.Title}}</div>
+    <h1 class="poster-title">{{.Data.Track}}</h1>
+    <div class="poster-period mono-num">{{.Data.Team}} · 已提交 {{.Data.Attempts}} / {{.Data.Limit}} 次 · {{timefmt .Data.Start}} — {{timefmt .Data.End}}</div>
+  </div>
 </section>
-{{if .Data.History}}<section class="stack panel"><h2>本队提交记录</h2>
-{{range .Data.History}}<div class="spread race-line">
-<div><strong>{{.Score}} {{$.Data.Unit}}</strong> {{if .Current}}<span class="badge">当前成绩</span>{{else if not .Valid}}<span class="muted">已作废</span>{{end}}
-{{if .Raw}}<div class="small">{{.Summary}}</div><small>{{if .Published}}视频已获准展示{{else if .Consent}}视频已授权，尚未展示{{else}}视频仅供评审{{end}}</small>{{end}}
-<div class="small muted">{{.Name}} · {{timefmt .At}}</div></div>
-<a target="_blank" rel="noopener" href="/videos/{{.Video}}">查看视频</a></div>{{end}}
-</section>{{end}}
+
+<div class="editorial-body">
+  <div class="editorial-main">
+    <section class="editorial-section">
+      {{with .Data}}
+      <div class="editorial-head spread">
+        <h2>{{if .Allowed}}上传成绩与视频{{else}}当前状态{{end}}</h2>
+      </div>
+      {{if .Allowed}}
+      <form method="post" class="stack submit-form">
+      {{template "csrf" $}}<input type="hidden" name="team" value="{{.ID}}">
+      {{if .Xinda}}
+      {{template "cup_timing" .Track}}
+      <script defer src="{{asset "timing.js"}}"></script>
+      {{else}}<label>现场计时系统显示的成绩（{{.Unit}}）<input name="score" type="number" inputmode="decimal" required min="0" step="0.001" max="999999999.999"></label>{{end}}
+      <div data-video="{{.ID}}" data-ready="{{.VideoID}}" data-pending="{{.Pending}}" data-kbps="{{.Kbps}}" data-seconds="{{.Seconds}}" data-codecs="{{asset "mediabunny.js"}}"></div>
+      {{if .Xinda}}<label class="row small"><input type="checkbox" name="consent">全队及出镜者同意经审核后在站内榜单展示本次视频（选填，不影响成绩）</label>{{end}}
+      <div><button type="submit" class="primary" disabled>提交成绩</button></div>
+      </form>
+      <script defer src="{{asset "video.js"}}"></script>
+      {{else}}
+      <div class="editorial-empty muted small">当前不在可提交时间或次数已用完</div>
+      {{end}}
+      {{end}}
+    </section>
+  </div>
+
+  <aside class="editorial-side stack">
+    {{with .Data}}
+    <section class="editorial-section">
+      <div class="editorial-head spread"><h2>当前成绩</h2><span class="small muted mono-num">{{.Attempts}} / {{.Limit}} 次</span></div>
+      <div class="stack mine-list">
+        <div class="timing-sum">
+          <span>{{.Team}}</span>
+          <output>{{if .Score}}{{.Score}} {{.Unit}}{{else}}暂无{{end}}</output>
+        </div>
+        <progress class="meter" value="{{.Attempts}}" max="{{if gt .Limit 0}}{{.Limit}}{{else}}1{{end}}"></progress>
+      </div>
+    </section>
+    {{end}}
+
+    {{if .Data.History}}
+    <section class="editorial-section">
+      <div class="editorial-head spread"><h2>提交记录</h2><span class="small muted">{{len .Data.History}} 条</span></div>
+      <div class="stack mine-list">
+        {{range .Data.History}}
+        <div class="spread history-row">
+          <div class="stack history-meta">
+            <div class="row"><strong class="mono-num">{{.Score}} {{$.Data.Unit}}</strong> {{if .Current}}<span class="badge">当前成绩</span>{{else if not .Valid}}<span class="muted small">已作废</span>{{end}}</div>
+            {{if .Raw}}<div class="small">{{.Summary}}</div><small class="muted">{{if .Published}}视频已获准展示{{else if .Consent}}视频已授权，尚未展示{{else}}视频仅供评审{{end}}</small>{{end}}
+            <div class="small muted">{{.Name}} · <span class="mono-num">{{timefmt .At}}</span></div>
+          </div>
+          <a class="btn" target="_blank" rel="noopener" href="/videos/{{.Video}}">视频 ↗</a>
+        </div>
+        {{end}}
+      </div>
+    </section>
+    {{end}}
+  </aside>
+</div>
 {{template "foot" .}}{{end}}

@@ -1,10 +1,52 @@
 {{define "race_board"}}{{template "head" .}}
-<section class="panel stack">
-{{template "race_title" .}}
-<div class="spread"><h2>实时排行榜</h2><span class="badge" id="live" role="status">连接中…</span></div>
-{{if .Data.Race.Xinda}}<p class="small muted">按加减秒后最快的有效成绩排名。同分并列，成绩经复核可能调整。</p>{{end}}<div class="table-wrap"><table id="race-board" data-id="{{.Data.Track.ID}}" data-version="{{.Data.Track.Version}}" data-asc="{{.Data.Track.Asc}}">
-<thead><tr><th>排名</th><th>队名</th><th>{{if .Data.Race.Xinda}}人数{{else}}队员{{end}}</th><th>成绩 / {{.Data.Track.Unit}}</th></tr></thead>
-<tbody>{{range .Data.Rows}}<tr data-id="{{.ID}}" data-score="{{.Score}}"><td>{{.Rank}}</td><td>{{.Team}}</td><td>{{.Members}}</td><td>{{.Score}}{{if .Video}} <a href="/videos/{{.Video}}" target="_blank" rel="noopener">视频</a>{{end}}</td></tr>{{end}}</tbody>
-</table></div><div class="empty" id="race-empty" {{if .Data.Rows}}hidden{{end}}>暂无有效成绩</div>
-</section><script defer src="{{asset "race.js"}}"></script>
+<section class="poster-bleed poster-hero poster-board-hero">
+  <div class="wrap poster-in">
+    <div class="poster-top spread">
+      <div class="row poster-top-nav">
+        <a class="poster-back" data-smart-back href="/boards">‹ 返回排行榜</a>
+        <div class="track-switch" aria-label="同赛道视图">
+          {{if and .Data.Race.Open (or (not .User) (can .User "race.signup"))}}<a href="/tracks/{{.Data.Track.ID}}/signup" data-sheet-switch>立即报名</a>{{end}}
+          {{if and .Data.Race.SelfSubmit (can .User "race.submit")}}<a href="/tracks/{{.Data.Track.ID}}/submit" data-sheet-switch>成绩提交</a>{{end}}
+          <span class="is-active" aria-current="page">实时排行榜</span>
+          {{if can .User "race.score"}}<a href="/tracks/{{.Data.Track.ID}}/score" data-sheet-switch>录成绩</a>{{end}}
+        </div>
+      </div>
+      <span class="poster-stamp is-live" id="live" role="status">连接中…</span>
+    </div>
+    <div class="poster-grid">
+      <div class="poster-left">
+        <div class="poster-kicker">{{.Data.Race.Title}}</div>
+        <h1 class="poster-title">{{.Data.Track.Name}}</h1>
+        <div class="poster-period">{{if .Data.Track.Asc}}成绩越低越好{{else}}成绩越高越好{{end}} · 单位：{{.Data.Track.Unit}}{{if .Data.Race.Xinda}} · 自动加减秒{{end}}</div>
+      </div>
+      <div class="poster-right board-hero-metrics">
+        <div class="bhm-item">
+          <span class="poster-cd-label">当前领先</span>
+          <div class="bhm-val mono-num" id="kpi-best">{{if .Data.Rows}}{{(index .Data.Rows 0).Score}} <small>{{.Data.Track.Unit}}</small>{{else}}—{{end}}</div>
+        </div>
+        <div class="bhm-item">
+          <span class="poster-cd-label">已上榜</span>
+          <div class="bhm-val mono-num" id="kpi-count">{{len .Data.Rows}}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="editorial-board stack">
+  <section class="podium" id="podium" aria-label="前三名领奖台" {{if not .Data.Rows}}hidden{{end}}></section>
+
+  <section class="editorial-section">
+    <div class="editorial-head spread">
+      <h2>实时排行榜</h2>
+      <span class="small muted">单位：{{.Data.Track.Unit}}</span>
+    </div>
+    <div class="table-wrap"><table id="race-board" data-id="{{.Data.Track.ID}}" data-version="{{.Data.Track.Version}}" data-asc="{{.Data.Track.Asc}}" data-unit="{{.Data.Track.Unit}}">
+    <thead><tr><th>排名</th><th>队名</th><th>{{if .Data.Race.Xinda}}人数{{else}}队员{{end}}</th><th>成绩 / {{.Data.Track.Unit}}</th></tr></thead>
+    <tbody>{{range .Data.Rows}}<tr data-id="{{.ID}}" data-score="{{.Score}}"><td>{{.Rank}}</td><td>{{.Team}}</td><td>{{.Members}}</td><td>{{.Score}}{{if .Video}} <a href="/videos/{{.Video}}" target="_blank" rel="noopener">视频</a>{{end}}</td></tr>{{end}}</tbody>
+    </table></div>
+    <div class="empty" id="race-empty" {{if .Data.Rows}}hidden{{end}}>暂无有效成绩</div>
+  </section>
+</div>
+<script defer src="{{asset "race.js"}}"></script>
 {{template "foot" .}}{{end}}

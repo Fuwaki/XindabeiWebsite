@@ -1,11 +1,38 @@
 {{define "boards"}}{{template "head" .}}
-<h1>排行榜</h1>
-<section class="panel list">
-{{range .Data.List}}<div class="item spread">
-<div><h2><a href="/tracks/{{.ID}}/board">{{.Race}} · {{.Track}}</a></h2>
-<span class="small">{{.Scored}} / {{.Teams}} 队已出成绩 · {{.Unit}} · {{if .Asc}}越低越好{{else}}越高越好{{end}}</span></div>
-<a class="btn primary" href="/tracks/{{.ID}}/board">查看排名</a></div>
-{{else}}<div class="empty">暂无开放的排行榜</div>{{end}}
+<section class="poster-bleed poster-hero poster-compact">
+  <div class="wrap poster-in">
+    <div class="poster-top spread">
+      <div class="poster-kicker">湖南科技大学信息学院 · 实时排名</div>
+      <a class="poster-ghost" href="/races" data-nav>竞赛报名</a>
+    </div>
+    <h1 class="poster-title">排行榜</h1>
+  </div>
 </section>
-{{if or .Data.Prev .Data.Next}}<nav class="pagination">{{if .Data.Prev}}<a href="?p={{.Data.Prev}}">上一页</a>{{end}}{{if .Data.Next}}<a href="?p={{.Data.Next}}">下一页</a>{{end}}</nav>{{end}}
+
+<div class="editorial-board">
+  {{if .Data.List}}
+  <div class="poster-tracks">
+  {{range .Data.List}}
+  <article class="poster-track" data-track="{{.Track}}" data-track-group="{{.ID}}">
+    <div class="pt-left">
+      <span class="pt-num" aria-hidden="true"></span>
+      <div class="pt-info">
+        <div class="small muted">{{.Race}}</div>
+        <h2 class="pt-name"><a href="/tracks/{{.ID}}/board" data-sheet data-tab-label="实时排行榜">{{.Track}}</a></h2>
+        <span class="pt-rule small muted">{{.Unit}} · {{if .Asc}}越低越好{{else}}越高越好{{end}}</span>
+      </div>
+    </div>
+    <div class="pt-right">
+      <div class="pt-count">
+        <span class="pt-count-val mono-num">{{.Scored}}</span>
+        <span class="pt-count-unit">/ {{.Teams}} 队</span>
+      </div>
+      <a class="btn primary" href="/tracks/{{.ID}}/board" data-sheet data-tab-label="实时排行榜">查看排名 →</a>
+    </div>
+  </article>
+  {{end}}
+  </div>
+  {{else}}<div class="empty">暂无开放的排行榜</div>{{end}}
+  {{if or .Data.Prev .Data.Next}}<nav class="pagination editorial-pager">{{if .Data.Prev}}<a class="btn" href="?p={{.Data.Prev}}" data-nav>上一页</a>{{end}}{{if .Data.Next}}<a class="btn" href="?p={{.Data.Next}}" data-nav>下一页</a>{{end}}</nav>{{end}}
+</div>
 {{template "foot" .}}{{end}}

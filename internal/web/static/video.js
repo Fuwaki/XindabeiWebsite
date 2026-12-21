@@ -1,5 +1,8 @@
 'use strict';
-for(const box of document.querySelectorAll('[data-video]')){
+window.scInitVideo = (root = document) => {
+for(const box of root.querySelectorAll('[data-video]')){
+ if(box.dataset.videoInit)continue;
+ box.dataset.videoInit='1';
  const form=box.closest('form'),submit=form.querySelector('[type=submit]');
  const base='/videos/'+box.dataset.video;
  const seconds=Number(box.dataset.seconds),kbps=Math.min(2000,Number(box.dataset.kbps));
@@ -59,7 +62,7 @@ for(const box of document.querySelectorAll('[data-video]')){
   for(;;){
    await new Promise(resolve=>setTimeout(resolve,delay));
    const state=await request('/videos/'+id+'/status');
-   if(state.complete){ready(id,summary);return}
+   if(state.complete){ready(state.id||id,summary);return}
    delay=Math.min(5000,delay+500);
   }
  }
@@ -183,3 +186,5 @@ for(const box of document.querySelectorAll('[data-video]')){
  if(box.dataset.ready)ready(box.dataset.ready);
  else if(box.dataset.pending)run(()=>poll(box.dataset.pending));
 }
+};
+window.scInitVideo(document);

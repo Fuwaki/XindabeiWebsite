@@ -1,8 +1,86 @@
-.auth-box,.auth-wide{width:100%;max-width:26rem;margin:1rem auto;overflow-wrap:anywhere}
-.auth-wide{max-width:42rem}
-.auth-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}
-.auth-image{display:flex;align-items:center;gap:.7rem}
-.auth-image img{border-radius:4px}
-.auth-image input{max-width:8rem}
-.auth-wide details[open] summary{margin-bottom:.7rem}
-@media(max-width:520px){.auth-fields{grid-template-columns:1fr}.auth-box,.auth-wide{margin:.3rem auto}}
+/* Bold Color-Block Split Poster Auth */
+.auth-shell {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(0, 28rem);
+  align-items: stretch;
+  max-width: 64rem;
+  width: 100%;
+  margin: 2.5rem auto;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+}
+.auth-shell-wide {
+  grid-template-columns: minmax(260px, 0.8fr) minmax(0, 44rem);
+  max-width: 74rem;
+}
+
+.auth-hero {
+  justify-content: flex-end;
+  gap: 14px;
+  padding: 40px 34px;
+  background: var(--poster-bg);
+  color: var(--poster-ink);
+}
+.auth-org {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--poster-muted);
+}
+.auth-hero-title {
+  font-size: clamp(1.9rem, 3.2vw, 2.6rem);
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 1.12;
+  color: var(--poster-ink);
+}
+
+.auth-shell > .panel {
+  border: 0;
+  padding: 36px 34px;
+}
+
+.auth-box, .auth-wide {
+  width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.auth-solo { margin: 2rem auto }
+.auth-box.auth-solo { max-width: 28rem }
+.auth-wide.auth-solo { max-width: 48rem }
+
+.auth-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.profile-grid { gap: 12px }
+.profile-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 13px 15px;
+  background: var(--slot);
+  border-left: 2px solid var(--rule);
+}
+
+.auth-image { display: flex; align-items: center; gap: 0.7rem }
+.auth-image img { border: 1px solid var(--line-strong) }
+.auth-image input { max-width: 8rem; font-family: var(--mono); letter-spacing: 0.12em }
+.auth-wide details { padding-top: 14px; border-top: 1px solid var(--line) }
+.auth-wide details[open] summary { margin-bottom: 0.8rem }
+
+@media (max-width: 860px) {
+  .auth-shell, .auth-shell-wide {
+    grid-template-columns: 1fr;
+    max-width: 36rem;
+    margin: 1rem auto;
+  }
+  .auth-hero { display: none }
+  .auth-shell > .panel { padding: 22px 18px }
+}
+
+@media (max-width: 520px) {
+  .auth-fields { grid-template-columns: 1fr }
+  .auth-solo { margin: 0.6rem auto }
+}
