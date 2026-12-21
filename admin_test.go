@@ -34,6 +34,7 @@ func TestAdminBootstrap(t *testing.T) {
 			method = "POST"
 		}
 		r := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+		browserChecked(r)
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		for _, c := range cookies {
 			r.AddCookie(c)
@@ -62,20 +63,35 @@ func TestAdminBootstrap(t *testing.T) {
 	do("/login", url.Values{}, 403)
 	login(temporary)
 	do("/admin", nil, 303)
-	form := url.Values{"csrf": {token("/account")}, "action": {"password"}, "name": {"站务员"}, "grade": {"23"}, "class": {"自动化一班"}, "email": {"test@example.org"}, "phone": {"13900000000"}, "qq": {"123456"}, "confirm": {"different-password"}, "password": {"test-strong-password"}}
+	form := url.Values{"csrf": {token("/account")}, "action": {"password"}, "confirm": {"different-password"}, "password": {"test-strong-password"}}
 	invalid := do("/account", form, 400)
-	if !strings.Contains(invalid, "两次输入的新密码不一致") || !strings.Contains(invalid, `value="自动化一班"`) || strings.Contains(invalid, `name="old"`) || strings.Contains(invalid, "test-strong-password") {
-		t.Fatal("check confirmation without losing profile or echoing password")
+	if !strings.Contains(invalid, "两次输入的新密码不一致") || strings.Contains(invalid, `name="old"`) || strings.Contains(invalid, "test-strong-password") {
+		t.Fatal("check confirmation without asking for the old password or echoing passwords")
 	}
 	form.Set("confirm", form.Get("password"))
 	do("/account", form, 303)
 	login("test-strong-password")
 	do("/admin", nil, 200)
 	do("/admin/mail", nil, 200)
-	if _, err = adminCommand(t.Context(), a, []string{"admin", "reset"}); err != nil {
+	result, err := a.DB.Exec(t.Context(), `UPDATE users SET name='站务员' WHERE role='root'
+ AND name='' AND email='' AND phone='' AND qq='' AND class='' AND grade='' AND temp_until IS NULL`)
+	if err != nil || result.RowsAffected() != 1 {
+		t.Fatal("first password change did not leave the profile empty", err)
+	}
+	output, err = adminCommand(t.Context(), a, []string{"admin", "reset"})
+	if err != nil {
 		t.Fatal(err)
 	}
 	do("/admin", nil, 403)
+	login(strings.Fields(output)[3])
+	form.Set("csrf", token("/account"))
+	form.Set("password", "after-reset-password")
+	form.Set("confirm", form.Get("password"))
+	do("/account", form, 303)
+	login(form.Get("password"))
+	if !strings.Contains(do("/admin", nil, 200), `href="/account">站务员</a>`) {
+		t.Fatal("password reset lost the administrator's name")
+	}
 }
 func TestAdminGrants(t *testing.T) {
 	a := testkit.New(t)
@@ -97,7 +113,11 @@ func TestAdminGrants(t *testing.T) {
 	v.Set("tech.moderate", "true")
 	v.Set("system.grant", "true")
 	req(1, "/admin/users/2", v, 303)
-	req(2, "/admin/users", nil, 200)
+	for _, path := range []string{"/admin/users", "/admin/users/3"} {
+		if strings.Contains(req(2, path, nil, 200), "成员3") {
+			t.Fatal("grant-only account saw another user's real name")
+		}
+	}
 	req(2, "/tech?view=review", nil, 200)
 	req(2, "/docs?view=review", nil, 403)
 	req(2, "/admin/defaults", v, 403)
@@ -117,6 +137,11 @@ func TestAdminGrants(t *testing.T) {
 	req(1, "/admin/defaults", v, 303)
 	req(3, "/tech/new", nil, 403)
 	req(1, "/tech/new", nil, 200)
+	profile := url.Values{"action": {"profile"}, "name": {"测试队员"}, "student_id": {"20260004"}, "grade": {"26"}, "class": {"自动化一班"}, "qq": {"100004"}, "phone": {"13800000000"}}
+	req(1, "/admin/users/4", profile, 303)
+	if !strings.Contains(req(1, "/admin/users?q=队员", nil, 200), "测试队员") {
+		t.Fatal("cannot find the updated account by real name")
+	}
 	req(1, "/admin/users/4", url.Values{"action": {"disable"}, "disabled": {"true"}}, 303)
 	req(4, "/account", nil, 303)
 }

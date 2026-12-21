@@ -22,10 +22,10 @@ type App struct {
 	limits        limiter
 }
 type User struct {
-	Temporary                                                       bool
-	ID                                                              int64
-	Name, QQ, Nickname, Role, Email, Grade, StudentID, Class, Phone string
-	Grants                                                          map[string]bool
+	Temporary                                             bool
+	ID                                                    int64
+	Name, QQ, Role, Email, Grade, StudentID, Class, Phone string
+	Grants                                                map[string]bool
 }
 
 func (u *User) Can(p string) bool { return u != nil && (u.Role == "root" || u.Grants[p]) }

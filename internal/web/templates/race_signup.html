@@ -8,7 +8,7 @@
 <div class="stack race-line"><strong>队员 {{$i}}{{if eq $i 1}} · 队长{{else if not $req}} · 可留空{{end}}</strong>
 <div class="race-grid">
 <label>姓名<input name="name{{$i}}" {{if $req}}required{{end}} {{if eq $i 1}}readonly value="{{$.User.Name}}"{{end}} autocomplete="off"></label>
-<label>QQ<input name="qq{{$i}}" inputmode="numeric" {{if $req}}required{{end}} {{if eq $i 1}}readonly value="{{$.User.QQ}}"{{end}} autocomplete="off"></label>
+<label>学号<input name="student_id{{$i}}" maxlength="32" {{if $req}}required{{end}} {{if eq $i 1}}readonly value="{{$.User.StudentID}}"{{end}} autocomplete="off" autocapitalize="none" spellcheck="false"></label>
 {{range $j,$f:= $.Data.Race.Fields}}<label>{{$f}}<input name="f{{$i}}_{{$j}}" maxlength="128" {{if $req}}required{{end}} autocomplete="off"></label>{{end}}
 </div></div>{{end}}
 <button class="primary">提交报名</button>

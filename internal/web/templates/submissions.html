@@ -25,12 +25,11 @@
 {{template "cup_timing" .Track}}
 <script defer src="{{asset "timing.js"}}"></script>
 {{else}}<label>现场计时系统显示的成绩（{{.Unit}}）<input name="score" type="number" inputmode="decimal" required min="0" step="0.001" max="999999999.999"></label>{{end}}
-<div data-video="{{.ID}}" data-ready="{{.VideoID}}" data-pending="{{.Pending}}" data-kbps="{{.Kbps}}" data-seconds="{{.Seconds}}"></div>
-<noscript>上传视频需要启用 JavaScript。</noscript>
+<div data-video="{{.ID}}" data-ready="{{.VideoID}}" data-pending="{{.Pending}}" data-kbps="{{.Kbps}}" data-seconds="{{.Seconds}}" data-codecs="{{asset "mediabunny.js"}}"></div>
 {{if .Xinda}}<small>视频须拍清两圈行驶过程和计时读数。榜单取加减秒后最快的有效成绩。视频默认仅供本队和裁判查看。</small>
 <label class="row small"><input type="checkbox" name="consent">全队及出镜者同意经审核后在站内榜单展示本次视频（选填，不影响成绩）</label>
 {{else}}<small>请拍清完整比赛过程和计时读数。提交后以最新一次有效成绩为准，榜单开放时有查看权限的用户可观看对应视频。</small>{{end}}
-<button type="submit" class="primary">提交成绩</button>
+<button type="submit" class="primary" disabled>提交成绩</button>
 </form>
 <script defer src="{{asset "video.js"}}"></script>
 {{end}}

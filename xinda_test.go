@@ -53,7 +53,7 @@ func TestCupLifecycle(t *testing.T) {
 	run(1, "/races/1/edit", f, 303)
 	for i := 1; i <= 3; i++ {
 		signup := fmt.Sprintf("/tracks/%d/signup", i)
-		run(2, signup, url.Values{"team": {"一队"}, "name1": {"成员2"}, "qq1": {"100002"}}, 303)
+		run(2, signup, url.Values{"team": {"一队"}, "name1": {"成员2"}, "student_id1": {"025-a2"}}, 303)
 		form := run(2, fmt.Sprintf("/tracks/%d/submit", i), nil, 200)
 		require(form, "raw_seconds", "missed_loops", "wrong_crossings", "parking_fault", "timing.js")
 		for key, track := range map[string]int{"own_driver": 1, "obstacle_removed": 2} {
@@ -62,7 +62,7 @@ func TestCupLifecycle(t *testing.T) {
 			}
 		}
 	}
-	run(3, "/tracks/1/signup", url.Values{"team": {"二队"}, "name1": {"成员3"}, "qq1": {"100003"}}, 303)
+	run(3, "/tracks/1/signup", url.Values{"team": {"二队"}, "name1": {"成员3"}, "student_id1": {"025-a3"}}, 303)
 	post := func(n, uid, team int, v url.Values) string {
 		t.Helper()
 		vid := fmt.Sprintf("abcdefghijklmnopqrstuvwxy%d", n)
@@ -96,6 +96,11 @@ func TestCupLifecycle(t *testing.T) {
 	manage("1", "void", 303)
 	require(board(), "35.123")
 	forbid(board(), v)
+	manage("2", "void", 303)
+	forbid(board(), "一队")
+	require(board(), "二队", "30.001")
+	manage("2", "restore", 303)
+	require(board(), "一队", "35.123")
 	manage("1", "restore", 303)
 	forbid(board(), "35.123", v)
 	run(1, "/tracks/1/score", url.Values{"team": {"1"}, "score": {"1"}}, 400)

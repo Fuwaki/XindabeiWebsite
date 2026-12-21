@@ -60,8 +60,8 @@ func adminCommand(ctx context.Context, a *web.App, args []string) (string, error
 	err = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
 		var id int64
 		if args[1] == "init" {
-			err := tx.QueryRow(ctx, `INSERT INTO users(name,qq,nickname,role,email,grade,student_id,class,phone,password_hash,temp_until)
- VALUES ('','','站务','root','','','admin','','',$1,now()+interval '24 hours')
+			err := tx.QueryRow(ctx, `INSERT INTO users(name,qq,role,grade,student_id,class,phone,password_hash,temp_until)
+ VALUES ('','','root','','admin','','',$1,now()+interval '24 hours')
  ON CONFLICT DO NOTHING RETURNING id`, string(hash)).Scan(&id)
 			if err == pgx.ErrNoRows {
 				return errors.New("最高管理员或 admin 账号已存在，不会覆盖原密码")

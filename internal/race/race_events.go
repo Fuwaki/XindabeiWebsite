@@ -98,23 +98,18 @@ type raceRow struct {
 	Value                       float64
 }
 
-const raceRowsSQL = `SELECT g.id,g.name,CASE WHEN bool_or(r.xinda) THEN count(*)::text||' 人' ELSE string_agg(u.name,'、' ORDER BY m.position) END,coalesce(trim_scale(g.score)::text,''),coalesce(g.score,0)::float8,
+const raceRowsSQL = `SELECT g.id,g.name,CASE WHEN bool_or(r.xinda) THEN count(*)::text||' 人' ELSE string_agg(u.name,'、' ORDER BY m.position) END,trim_scale(g.score)::text,g.score::float8,
  coalesce(max(x.video_id) FILTER (WHERE x.valid AND (NOT r.xinda OR (x.consent AND x.published))),'')
  FROM race_teams g JOIN race_tracks rt ON rt.id=g.track_id JOIN races r ON r.id=rt.race_id LEFT JOIN race_submissions x ON x.id=g.current_submission JOIN race_members m ON m.team_id=g.id JOIN users u ON u.id=m.user_id
- WHERE g.track_id=$1 `
+ WHERE g.track_id=$1 AND g.score IS NOT NULL `
 
-func raceDelta(ctx context.Context, tx pgx.Tx, t raceTrack, id int64, scoreOnly bool) (raceEvent, error) {
+func raceDelta(ctx context.Context, tx pgx.Tx, t raceTrack, id int64) (raceEvent, error) {
 	var v raceRow
 	err := tx.QueryRow(ctx, raceRowsSQL+" AND g.id=$2 GROUP BY g.id", t.ID, id).Scan(&v.ID, &v.Team, &v.Members, &v.Score, &v.Value, &v.Video)
 	payload := []any{id}
 	if err == nil {
-		payload = append(payload, v.Score)
-		if v.Video != "" || !scoreOnly {
-			payload = append(payload, v.Video)
-		}
-		if !scoreOnly {
-			payload = append(payload, v.Team, v.Members)
-		}
+		// A first or restored score inserts a row that was absent from the snapshot.
+		payload = append(payload, v.Score, v.Video, v.Team, v.Members)
 	} else if err != pgx.ErrNoRows {
 		return raceEvent{}, err
 	}
@@ -127,9 +122,6 @@ func raceSort(rows []raceRow, asc bool) {
 		if a.Score == b.Score {
 			return a.ID < b.ID
 		}
-		if a.Score == "" || b.Score == "" {
-			return b.Score == ""
-		}
 		if asc {
 			return a.Value < b.Value
 		}
@@ -137,9 +129,6 @@ func raceSort(rows []raceRow, asc bool) {
 	})
 	rank := 0
 	for i, row := range rows {
-		if row.Score == "" {
-			break
-		}
 		if i == 0 || rows[i-1].Score != row.Score {
 			rank = i + 1
 		}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -98,7 +99,7 @@ func (h *Service) login(w http.ResponseWriter, r *http.Request) {
 	var id int64
 	var hash string
 	var disabled bool
-	err := h.DB.QueryRow(r.Context(), "SELECT id,password_hash,disabled FROM users WHERE (student_id=$1 OR email=$1) AND (temp_until IS NULL OR temp_until>now())", key).Scan(&id, &hash, &disabled)
+	err := h.DB.QueryRow(r.Context(), "SELECT id,password_hash,disabled FROM users WHERE (student_id=$1 OR (email<>'' AND email=$1)) AND (temp_until IS NULL OR temp_until>now())", key).Scan(&id, &hash, &disabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		hash = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
 	} else if err != nil {
@@ -143,8 +144,6 @@ func ProfileError(u web.User) string {
 	switch {
 	case !validProfileText(u.Name, 40):
 		return "请填写真实姓名"
-	case u.Nickname != "" && !validProfileText(u.Nickname, 24):
-		return "昵称限 24 个字"
 	case !gradePattern.MatchString(u.Grade):
 		return "年级请填写入学年份后两位，例如 26"
 	case !validProfileText(u.Class, 60):
@@ -153,7 +152,7 @@ func ProfileError(u web.User) string {
 		return "学号须为 4 至 32 位字母、数字或短横线"
 	case !qqPattern.MatchString(u.QQ):
 		return "请检查 QQ 号"
-	case !validEmail(u.Email):
+	case u.Email != "" && !validEmail(u.Email):
 		return "请检查邮箱地址"
 	case !phonePattern.MatchString(u.Phone):
 		return "请填写 11 位手机号"
@@ -164,7 +163,6 @@ func ProfileError(u web.User) string {
 type registerPage struct {
 	web.User
 	Error, Challenge string
-	Send, Verify     bool
 }
 
 func (h *Service) register(w http.ResponseWriter, r *http.Request) {
@@ -172,25 +170,18 @@ func (h *Service) register(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/account", 303)
 		return
 	}
-	c, err := h.mailSettings(r.Context())
-	if err != nil {
-		authUnavailable(w, r)
-		return
-	}
 	form := func(name string) string { return strings.TrimSpace(r.PostFormValue(name)) }
-	d := registerPage{Send: c.Verify, Verify: c.Verify}
+	var d registerPage
 	if !h.Allow("signupip:"+web.ClientIP(r), 180, time.Minute) {
 		authSlow(w, r)
 		return
 	}
 	show := func(msg string) {
 		d.Error = msg
-		if !c.Verify || d.Send {
-			d.Challenge = h.challenges.newImage()
-			if d.Challenge == "" {
-				authUnavailable(w, r)
-				return
-			}
+		d.Challenge = h.challenges.newImage()
+		if d.Challenge == "" {
+			authUnavailable(w, r)
+			return
 		}
 		h.Render(w, r, "auth_register", "注册", "account", d)
 	}
@@ -198,10 +189,8 @@ func (h *Service) register(w http.ResponseWriter, r *http.Request) {
 		show("")
 		return
 	}
-	d.Email = strings.ToLower(form("email"))
 	d.Name = form("name")
 	d.Grade = form("grade")
-	d.Nickname = form("nickname")
 	d.Class = form("class")
 	d.StudentID = strings.ToLower(form("student_id"))
 	d.QQ = form("qq")
@@ -210,42 +199,10 @@ func (h *Service) register(w http.ResponseWriter, r *http.Request) {
 		authSlow(w, r)
 		return
 	}
-	if !c.Verify || form("action") == "send" {
-		if !h.challenges.match(form("challenge"), form("answer"), true) {
-			show("图中数字不正确或已过期，请重试")
-			return
-		}
-		if c.Verify {
-			if !validEmail(d.Email) {
-				show("请检查邮箱地址")
-				return
-			}
-			if !h.Allow("send:"+d.Email, 1, time.Minute) || !h.Allow("sendip:"+web.ClientIP(r), 40, 10*time.Minute) || !h.Allow("mailhour:"+d.Email, 6, time.Hour) {
-				authSlow(w, r)
-				return
-			}
-			select {
-			case h.sending <- struct{}{}:
-			default:
-				authUnavailable(w, r)
-				return
-			}
-			defer func() { <-h.sending }()
-			code := randomDigits(6)
-			if err = h.sendMail(r.Context(), c, d.Email, "邮箱验证", "注册验证码为 "+code+"，10 分钟内有效。若非本人操作，请忽略。"); err != nil {
-				show("验证码发送失败，请稍后重试或联系管理员")
-				return
-			}
-			if !h.challenges.put("mail:"+d.Email, code, 10*time.Minute) {
-				authUnavailable(w, r)
-				return
-			}
-			d.Send = false
-			show("")
-			return
-		}
+	if !h.challenges.match(form("challenge"), form("answer"), true) {
+		show("图中数字不正确或已过期，请重试")
+		return
 	}
-	d.Send = false
 	if d.StudentID == "admin" {
 		web.Fail(w, r, 400, "该学号为系统保留账号")
 		return
@@ -257,10 +214,6 @@ func (h *Service) register(w http.ResponseWriter, r *http.Request) {
 	pass := r.PostFormValue("password")
 	if !validPassword(pass) {
 		show("密码至少 8 个字符，最多 72 字节")
-		return
-	}
-	if c.Verify && !h.challenges.match("mail:"+d.Email, form("code"), false) {
-		show("邮箱验证码不正确或已过期")
 		return
 	}
 	if !h.Allow("signupok:"+web.ClientIP(r), 40, time.Hour) {
@@ -276,16 +229,12 @@ func (h *Service) register(w http.ResponseWriter, r *http.Request) {
 		authUnavailable(w, r)
 		return
 	}
-	if d.Nickname == "" {
-		d.Nickname = "车友" + randomDigits(6)
-	}
-	_, err = h.DB.Exec(r.Context(), `INSERT INTO users(name,qq,nickname,role,email,grade,student_id,class,phone,password_hash,email_verified) VALUES($1,$2,$3,'user',$4,$5,$6,$7,$8,$9,$10)`,
-		d.Name, d.QQ, d.Nickname, d.Email, d.Grade, d.StudentID, d.Class, d.Phone, string(hashed), c.Verify)
+	_, err = h.DB.Exec(r.Context(), `INSERT INTO users(name,qq,grade,student_id,class,phone,password_hash) VALUES($1,$2,$3,$4,$5,$6,$7)`,
+		d.Name, d.QQ, d.Grade, d.StudentID, d.Class, d.Phone, string(hashed))
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			d.Send = c.Verify
-			show("学号、QQ 或邮箱已注册")
+			show("学号或 QQ 已注册")
 			return
 		}
 		authUnavailable(w, r)
@@ -294,19 +243,22 @@ func (h *Service) register(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/login?registered=1", 303)
 }
 
+func verificationKey(id int64, email string) string {
+	return "account:" + strconv.FormatInt(id, 10) + ":" + email
+}
+
 func (h *Service) account(w http.ResponseWriter, r *http.Request) {
 	u := web.Current(r)
 	if u == nil {
 		http.Redirect(w, r, "/login", 303)
 		return
 	}
-	d := struct {
-		Verified, CanVerify, Sent bool
-		Message, PasswordError    string
-		Setup                     bool
-	}{Setup: u.Temporary && u.Role == "root" && u.Email == ""}
+	var d struct {
+		Verified, CanVerify                  bool
+		Message, PasswordError, PendingEmail string
+	}
 	ctx := r.Context()
-	if h.DB.QueryRow(ctx, "SELECT email_verified,(SELECT enabled FROM mail_settings WHERE singleton) FROM users WHERE id=$1", u.ID).Scan(&d.Verified, &d.CanVerify) != nil {
+	if !u.Temporary && h.DB.QueryRow(ctx, "SELECT email_verified,(SELECT enabled FROM mail_settings WHERE singleton) FROM users WHERE id=$1", u.ID).Scan(&d.Verified, &d.CanVerify) != nil {
 		authUnavailable(w, r)
 		return
 	}
@@ -316,18 +268,6 @@ func (h *Service) account(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		switch r.PostFormValue("action") {
-		case "nick":
-			nick := strings.TrimSpace(r.PostFormValue("nickname"))
-			if !validProfileText(nick, 24) {
-				web.Fail(w, r, 400, "昵称须为 1 至 24 个字符")
-				return
-			}
-			if _, err := h.DB.Exec(ctx, "UPDATE users SET nickname=$1 WHERE id=$2", nick, u.ID); err != nil {
-				authUnavailable(w, r)
-				return
-			}
-			u.Nickname = nick
-			d.Message = "昵称已保存"
 		case "password":
 			invalid := func(status int, msg string) {
 				if r.Header.Get("X-Form") == "1" {
@@ -338,20 +278,6 @@ func (h *Service) account(w http.ResponseWriter, r *http.Request) {
 				h.RenderStatus(w, r, status, "auth_account", "修改密码", "account", d)
 			}
 			pass := r.PostFormValue("password")
-			setup := d.Setup
-			if setup {
-				get := func(k string) string { return strings.TrimSpace(r.PostFormValue(k)) }
-				u.Name = get("name")
-				u.Email = strings.ToLower(get("email"))
-				u.Phone = get("phone")
-				u.QQ = get("qq")
-				u.Class = get("class")
-				u.Grade = get("grade")
-				if msg := ProfileError(*u); msg != "" {
-					invalid(400, msg)
-					return
-				}
-			}
 			if u.Temporary && pass != r.PostFormValue("confirm") {
 				invalid(400, "两次输入的新密码不一致")
 				return
@@ -408,20 +334,10 @@ func (h *Service) account(w http.ResponseWriter, r *http.Request) {
 				if result.RowsAffected() != 1 {
 					return errors.New("password changed")
 				}
-				if setup {
-					if _, e = tx.Exec(ctx, "UPDATE users SET name=$2,email=$3,phone=$4,qq=$5,class=$6,grade=$7 WHERE id=$1", u.ID, u.Name, u.Email, u.Phone, u.QQ, u.Class, u.Grade); e != nil {
-						return e
-					}
-				}
 				_, e = tx.Exec(ctx, "DELETE FROM sessions WHERE user_id=$1", u.ID)
 				return e
 			})
 			if err != nil {
-				var conflict *pgconn.PgError
-				if errors.As(err, &conflict) && conflict.Code == "23505" {
-					invalid(409, "邮箱或 QQ 已被使用")
-					return
-				}
 				invalid(503, "暂时无法保存，请稍后重试")
 				return
 			}
@@ -433,30 +349,52 @@ func (h *Service) account(w http.ResponseWriter, r *http.Request) {
 				web.Fail(w, r, 400, "无需验证")
 				return
 			}
-			key := "account:" + u.Email
+			email := u.Email
+			if email == "" {
+				email = strings.ToLower(strings.TrimSpace(r.PostFormValue("email")))
+			}
+			if !validEmail(email) {
+				web.Fail(w, r, 400, "请检查邮箱地址")
+				return
+			}
+			key := verificationKey(u.ID, email)
 			if r.PostFormValue("action") == "send" {
-				if !h.Allow("send:"+u.Email, 1, time.Minute) || !h.Allow("mailhour:"+u.Email, 6, time.Hour) {
+				if !h.Allow("senduser:"+u.StudentID, 1, time.Minute) || !h.Allow("send:"+email, 1, time.Minute) ||
+					!h.Allow("sendip:"+web.ClientIP(r), 40, 10*time.Minute) || !h.Allow("mailhour:"+email, 6, time.Hour) {
 					authSlow(w, r)
+					return
+				}
+				select {
+				case h.sending <- struct{}{}:
+					defer func() { <-h.sending }()
+				default:
+					authUnavailable(w, r)
 					return
 				}
 				c, err := h.mailSettings(ctx)
 				code := randomDigits(6)
-				if err != nil || h.sendMail(ctx, c, u.Email, "邮箱验证", "验证码为 "+code+"，10 分钟内有效。若非本人操作，请忽略。") != nil || !h.challenges.put(key, code, 10*time.Minute) {
+				if err != nil || h.sendMail(ctx, c, email, "邮箱验证", "验证码为 "+code+"，10 分钟内有效。若非本人操作，请忽略。") != nil || !h.challenges.put(key, code, 10*time.Minute) {
 					authUnavailable(w, r)
 					return
 				}
-				d.Message = "验证码已发至 " + u.Email
-				d.Sent = true
+				d.Message = "验证码已发至 " + email + "，10 分钟内有效。"
+				d.PendingEmail = email
 			} else {
 				if !h.challenges.match(key, strings.TrimSpace(r.PostFormValue("code")), false) {
 					web.Fail(w, r, 400, "邮箱验证码不正确或已过期")
 					return
 				}
-				result, err := h.DB.Exec(ctx, "UPDATE users SET email_verified=true WHERE id=$1 AND email=$2", u.ID, u.Email)
+				result, err := h.DB.Exec(ctx, "UPDATE users SET email=$2,email_verified=true WHERE id=$1 AND email=$3 AND NOT email_verified", u.ID, email, u.Email)
+				var conflict *pgconn.PgError
+				if errors.As(err, &conflict) && conflict.Code == "23505" {
+					web.Fail(w, r, 409, "该邮箱已绑定其他账号")
+					return
+				}
 				if err != nil || result.RowsAffected() != 1 {
 					authUnavailable(w, r)
 					return
 				}
+				u.Email = email
 				d.Verified = true
 				d.Message = "邮箱验证成功"
 			}

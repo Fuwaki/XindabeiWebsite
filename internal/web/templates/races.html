@@ -27,14 +27,8 @@
 <div class="actions">
 {{if and .Board (can $.User "race.board")}}<a class="btn race-highlight" href="/tracks/{{.TrackID}}/board">实时排行榜</a>{{end}}
 {{if and .SelfSubmit (can $.User "race.submit")}}<a class="btn primary" href="/tracks/{{.TrackID}}/submit">成绩提交</a>{{end}}
-{{if eq .Withdrawal "pending"}}<span class="tag">退出审核中</span>
-{{else if can $.User "race.signup"}}
-<details><summary>{{if eq .Withdrawal "rejected"}}退出未获批 · 再次{{end}}申请退出</summary>
-<form class="stack" method="post" action="/tracks/{{.TrackID}}/withdraw">{{template "csrf" $}}
-<small>队长退出或低于最低人数将解散队伍。</small>
-<button class="danger">提交退出申请</button></form></details>
-{{end}}</div></div>
-{{end}}</section>{{end}}
+</div></div>
+{{end}}<small class="muted">如需退出，请联系报名管理员。</small></section>{{end}}
 {{range $e:=.Data.Races}}
 <section class="panel stack race-card">
 <div class="spread"><div class="row"><h2>{{.Title}}</h2><span class="{{if .Open}}badge{{else}}small{{end}}">{{.Status}}</span></div>
@@ -44,7 +38,7 @@
 {{range .Tracks}}<div class="spread race-line">
 <div class="track-title"><strong>{{.Name}}</strong> <span class="muted small">{{.Count}} 队 · {{.Unit}} · {{if .Asc}}越低越好{{else}}越高越好{{end}}</span></div>
 <div class="actions">
-{{if can $.User "race.entries"}}<a href="/tracks/{{.ID}}/entries">报名表{{if .Requests}} ({{.Requests}} 待审){{end}}</a>{{end}}
+{{if can $.User "race.entries"}}<a href="/tracks/{{.ID}}/entries">报名表</a>{{end}}
 {{if can $.User "race.score"}}<a href="/tracks/{{.ID}}/score">录成绩</a>{{end}}
 {{if and $e.Board (or (not $.User) (can $.User "race.board"))}}<a class="btn race-highlight" href="/tracks/{{.ID}}/board">实时排行榜</a>{{end}}
 {{$joined:=false}}{{$id:=.ID}}{{range $.Data.Mine}}{{if eq .TrackID $id}}{{$joined = true}}{{end}}{{end}}

@@ -65,7 +65,7 @@ func (s *raceApp) change(fn raceChange) http.HandlerFunc {
 		if err == nil && id != 0 {
 			_, err = tx.Exec(ctx, "UPDATE race_tracks SET revision=revision+1 WHERE id=$1", t.ID)
 			if err == nil && e.Board {
-				event, err = raceDelta(ctx, tx, t, id, strings.HasSuffix(r.URL.Path, "/score") || strings.HasSuffix(r.URL.Path, "/submit"))
+				event, err = raceDelta(ctx, tx, t, id)
 			}
 		}
 		if err == nil {
@@ -81,7 +81,7 @@ func (s *raceApp) change(fn raceChange) http.HandlerFunc {
 		if e.Board && id != 0 {
 			s.hub.publish(t.ID, event)
 		}
-		s.Audit(r, r.Pattern, fmt.Sprintf("track=%d team=%d member=%d approved=%t submission=%d restore=%t", t.ID, id, raceID(r.PostFormValue("user")), r.PostFormValue("decision") == "approve" && strings.HasSuffix(r.URL.Path, "entries"), raceID(r.PostFormValue("submission")), r.PostFormValue("decision") == "restore"))
+		s.Audit(r, r.Pattern, fmt.Sprintf("track=%d team=%d member=%d submission=%d decision=%q", t.ID, id, raceID(r.PostFormValue("user")), raceID(r.PostFormValue("submission")), r.PostFormValue("decision")))
 		dst := "/races"
 		if strings.HasSuffix(r.URL.Path, "/score") || strings.HasSuffix(r.URL.Path, "/entries") || strings.HasSuffix(r.URL.Path, "/submit") {
 			dst = r.URL.Path
@@ -104,8 +104,14 @@ func (s *raceApp) register(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int
 		if key == "team" || key == "csrf" {
 			continue
 		}
-		k := strings.TrimPrefix(strings.TrimPrefix(key, "name"), "qq")
-		if field, ok := strings.CutPrefix(key, "f"); ok {
+		var k string
+		switch {
+		case strings.HasPrefix(key, "name"):
+			k = strings.TrimPrefix(key, "name")
+		case strings.HasPrefix(key, "student_id"):
+			k = strings.TrimPrefix(key, "student_id")
+		case strings.HasPrefix(key, "f"):
+			field := strings.TrimPrefix(key, "f")
 			slot, index, found := strings.Cut(field, "_")
 			n, err := strconv.Atoi(index)
 			if !found || err != nil || n < 0 || n >= len(e.Fields) {
@@ -126,9 +132,9 @@ func (s *raceApp) register(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int
 	var recipients []string
 	for i := 1; i <= e.Max; i++ {
 		key := strconv.Itoa(i)
-		name, qq := get("name"+key), get("qq"+key)
+		name, studentID := get("name"+key), strings.ToLower(get("student_id"+key))
 		answers := make([]string, len(e.Fields))
-		empty := name == "" && qq == ""
+		empty := name == "" && studentID == ""
 		for j := range answers {
 			answers[j] = get("f" + key + "_" + strconv.Itoa(j))
 			empty = empty && answers[j] == ""
@@ -136,8 +142,8 @@ func (s *raceApp) register(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int
 		if i > e.Min && empty {
 			continue
 		}
-		if !raceText(name, 80) || !raceText(qq, 20) {
-			return 0, raceProblem("请完整填写队员姓名和 QQ")
+		if !raceText(name, 40) || !raceText(studentID, 32) {
+			return 0, raceProblem("请完整填写队员姓名和学号")
 		}
 		for j, v := range answers {
 			if !raceText(v, 128) {
@@ -146,9 +152,9 @@ func (s *raceApp) register(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int
 		}
 		var uid int64
 		var email string
-		err = tx.QueryRow(ctx, "SELECT id,email FROM users WHERE name=$1 AND qq=$2 AND has_permission(id,'race.signup') FOR SHARE", name, qq).Scan(&uid, &email)
+		err = tx.QueryRow(ctx, "SELECT id,email FROM users WHERE name=$1 AND student_id=$2 AND has_permission(id,'race.signup') FOR SHARE", name, studentID).Scan(&uid, &email)
 		if err == pgx.ErrNoRows {
-			return 0, raceProblem("队员 " + key + " 的姓名和 QQ 未匹配到可报名账号")
+			return 0, raceProblem("队员 " + key + " 的姓名和学号未匹配到可报名账号")
 		}
 		if err != nil {
 			return 0, err
@@ -160,9 +166,14 @@ func (s *raceApp) register(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int
 		if err != nil {
 			return 0, err
 		}
-		recipients = append(recipients, email)
+		if email != "" {
+			recipients = append(recipients, email)
+		}
 	}
-	body := fmt.Sprintf("你已加入“%s”，成功报名%s · %s。\n如非本人同意，请在竞赛报名页申请退出。\n%s/races", team, e.Title, t.Name, s.Origin)
+	if len(recipients) == 0 {
+		return id, nil
+	}
+	body := fmt.Sprintf("你已加入“%s”，成功报名%s · %s。\n如需退出，请联系报名管理员。\n%s/races", team, e.Title, t.Name, s.Origin)
 	for _, email := range recipients {
 		if err = outbox.Enqueue(ctx, tx, email, "竞赛报名成功", body); err != nil {
 			return 0, err
@@ -171,33 +182,25 @@ func (s *raceApp) register(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int
 	return id, nil
 }
 
-func (s *raceApp) withdraw(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int64, error) {
-	cmd, err := tx.Exec(r.Context(), "UPDATE race_members SET withdrawal='pending' WHERE track_id=$1 AND user_id=$2 AND withdrawal<>'pending'", t.ID, web.Current(r).ID)
-	if err == nil && cmd.RowsAffected() != 1 {
-		err = raceProblem("未报名该赛道或已有待审申请")
-	}
-	return 0, err
-}
-func (s *raceApp) decide(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int64, error) {
+func (s *raceApp) removeMember(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int64, error) {
 	ctx := r.Context()
+	id := raceID(r.PostFormValue("team"))
 	uid := raceID(r.PostFormValue("user"))
-	decision := r.PostFormValue("decision")
-	if decision != "approve" && decision != "reject" {
-		return 0, raceProblem("请选择审核结果")
+	var dissolve bool
+	err := tx.QueryRow(ctx, `SELECT position=1 OR (SELECT count(*) FROM race_members WHERE team_id=m.team_id)<=$4
+ FROM race_members m WHERE track_id=$1 AND user_id=$2 AND team_id=$3`, t.ID, uid, id, e.Min).Scan(&dissolve)
+	if err == pgx.ErrNoRows {
+		return 0, raceProblem("该队员已不在队伍中，请刷新报名表")
 	}
-	var id int64
-	var captain bool
-	var count int
-	err := tx.QueryRow(ctx, `SELECT team_id,position=1,(SELECT count(*) FROM race_members WHERE team_id=m.team_id)
- FROM race_members m WHERE track_id=$1 AND user_id=$2 AND withdrawal='pending' AND team_id=$3`, t.ID, uid, raceID(r.PostFormValue("team"))).Scan(&id, &captain, &count)
 	if err != nil {
 		return 0, err
 	}
-	if decision == "reject" {
-		_, err = tx.Exec(ctx, "UPDATE race_members SET withdrawal='rejected' WHERE team_id=$1 AND user_id=$2", id, uid)
-		return 0, err
+	// A stale remove-member confirmation must never dissolve the whole team.
+	decision := r.PostFormValue("decision")
+	if (dissolve && decision != "dissolve") || (!dissolve && decision != "remove") {
+		return 0, raceProblem("请刷新报名表并重新确认移除范围")
 	}
-	if captain || count <= e.Min {
+	if dissolve {
 		_, err = tx.Exec(ctx, "DELETE FROM race_teams WHERE id=$1", id)
 	} else {
 		_, err = tx.Exec(ctx, "DELETE FROM race_members WHERE team_id=$1 AND user_id=$2", id, uid)
@@ -232,10 +235,10 @@ type raceEntry struct {
 	Members     []raceMember
 }
 type raceMember struct {
-	ID                   int64
-	Name, QQ, Withdrawal string
-	Captain              bool
-	Answers              []string
+	ID              int64
+	Name, StudentID string
+	Captain         bool
+	Answers         []string
 }
 
 func (s *raceApp) roster(w http.ResponseWriter, r *http.Request) {
@@ -247,7 +250,7 @@ func (s *raceApp) roster(w http.ResponseWriter, r *http.Request) {
 	}
 	d := racePage{Race: e, Track: t, Scoring: strings.HasSuffix(r.URL.Path, "/score")}
 	rows, err := s.DB.Query(ctx, `SELECT g.id,g.name,coalesce(trim_scale(g.score)::text,''),u.id,u.name,
- CASE WHEN $2 THEN '' ELSE u.qq END, m.withdrawal,m.position=1,CASE WHEN $2 THEN '{}'::text[] ELSE m.answers END
+ CASE WHEN $2 THEN '' ELSE u.student_id END, m.position=1,CASE WHEN $2 THEN '{}'::text[] ELSE m.answers END
  FROM race_teams g JOIN race_members m ON m.team_id=g.id JOIN users u ON u.id=m.user_id
  WHERE g.track_id=$1 ORDER BY g.id,m.position`, t.ID, d.Scoring)
 	if err != nil {
@@ -259,7 +262,7 @@ func (s *raceApp) roster(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var entry raceEntry
 		var m raceMember
-		if err = rows.Scan(&entry.ID, &entry.Team, &entry.Score, &m.ID, &m.Name, &m.QQ, &m.Withdrawal, &m.Captain, &m.Answers); err != nil {
+		if err = rows.Scan(&entry.ID, &entry.Team, &entry.Score, &m.ID, &m.Name, &m.StudentID, &m.Captain, &m.Answers); err != nil {
 			raceError(w, r, err)
 			return
 		}

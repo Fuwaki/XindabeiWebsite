@@ -27,13 +27,17 @@
 <div class="row"><input aria-label="{{.Team}} 的成绩" type="number" class="race-score" step="0.001" name="score" value="{{.Score}}"><button class="primary">保存</button></div>
 </form>{{end}}{{end}}
 {{else}}
-<small class="muted">批准队长退出或剩余人数不足时，队伍将解散，成绩同步删除。</small>
-<div class="table-wrap"><table><thead><tr><th>队名</th><th>队员</th><th>QQ</th>{{range .Data.Race.Fields}}<th>{{.}}</th>{{end}}<th>退出申请</th></tr></thead>
+<small class="muted">移除队长或剩余人数不足 {{.Data.Race.Min}} 人时，须解散整队并删除成绩和视频。</small>
+<div class="table-wrap"><table><thead><tr><th>队名</th><th>队员</th><th>学号</th>{{range .Data.Race.Fields}}<th>{{.}}</th>{{end}}<th>报名管理</th></tr></thead>
 <tbody>{{range $g:=.Data.Entries}}{{range .Members}}
-<tr><td>{{$g.Team}}</td><td>{{.Name}}{{if .Captain}} <span class="badge">队长</span>{{end}}</td><td>{{.QQ}}</td>
+<tr><td>{{$g.Team}}</td><td>{{.Name}}{{if .Captain}} <span class="badge">队长</span>{{end}}</td><td>{{.StudentID}}</td>
 {{range .Answers}}<td>{{.}}</td>{{end}}
-<td>{{if eq .Withdrawal "pending"}}<form method="post" class="row">{{template "csrf" $}}<input type="hidden" name="user" value="{{.ID}}">
-<input type="hidden" name="team" value="{{$g.ID}}"><button name="decision" value="approve" class="danger" data-confirm="批准 {{.Name}} 退出 {{$g.Team}}？队长退出或人数不足将解散整队并删除成绩。">批准退出</button><button name="decision" value="reject">驳回</button></form>
-{{else if eq .Withdrawal "rejected"}}已驳回{{else}}—{{end}}</td></tr>
+<td><form method="post">{{template "csrf" $}}<input type="hidden" name="user" value="{{.ID}}">
+<input type="hidden" name="team" value="{{$g.ID}}">
+{{if or .Captain (le (len $g.Members) $.Data.Race.Min)}}
+<button name="decision" value="dissolve" class="danger" data-confirm="{{if .Captain}}{{.Name}} 是队长。{{else}}移除 {{.Name}} 后人数不足。{{end}}确认解散“{{$g.Team}}”并删除全队成绩和视频？此操作不可撤销。">解散队伍</button>
+{{else}}
+<button name="decision" value="remove" class="danger" data-confirm="确认将 {{.Name}}（{{.StudentID}}）移出“{{$g.Team}}”？队伍及成绩将保留。">移除队员</button>
+{{end}}</form></td></tr>
 {{end}}{{end}}</tbody></table></div>
 {{end}}</div>{{template "foot" .}}{{end}}

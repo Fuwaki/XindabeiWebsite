@@ -17,14 +17,14 @@
 <label>每队每赛道提交次数<input type="number" min="1" max="20" name="submit_limit" value="{{if not .Pending}}{{.SubmitLimit}}{{end}}"></label>
 </div>
 {{if .ID}}
-<div>每队 {{.Min}}–{{.Max}} 人 · 姓名、QQ{{if .Fields}}、{{.Extras}}{{end}}</div>
+<div>每队 {{.Min}}–{{.Max}} 人 · 姓名、学号{{if .Fields}}、{{.Extras}}{{end}}</div>
 {{range .Tracks}}<div>{{.Name}} · {{.Unit}} · {{if .Asc}}越低越好{{else}}越高越好{{end}}</div>{{end}}
 {{else}}
 <label class="row"><input type="checkbox" name="xinda">第十二届信达杯自动计分（秒，越低越好，取最快有效成绩）</label>
 <div class="race-grid">
 <label>最少队员数<input name="min" type="number" min="1" max="30" value="1" required></label>
 <label>最多队员数<input name="max" type="number" min="1" max="30" value="3" required></label></div>
-<label>除姓名、QQ 外每人必填的字段（逗号分隔）<input name="fields" maxlength="300" placeholder="学号，手机号"></label>
+<label>除姓名、学号外每人必填的字段（逗号分隔）<input name="fields" maxlength="300" placeholder="专业班级，手机号"></label>
 <div class="spread"><h2>赛道设置</h2><button type="button" id="race-add">添加赛道</button></div>
 <div id="tracks" class="stack"><div class="race-grid">
 <label>赛道名称<input name="track" maxlength="48" required></label>

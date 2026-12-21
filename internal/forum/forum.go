@@ -21,7 +21,7 @@ const forumPageSize = 20
 
 type forumTopic struct {
 	ID, Parent, Author                   int64
-	Title, Body, Nickname                string
+	Title, Body, AuthorName              string
 	Created, Bumped                      time.Time
 	Pending, Pinned, Announcement, Liked bool
 	Likes, Replies                       int
@@ -125,13 +125,13 @@ func forumError(w http.ResponseWriter, r *http.Request, err error) {
 
 const forumColumns = `
  SELECT p.id,coalesce(p.parent_id,0),p.author_id,
- CASE WHEN p.parent_id IS NULL THEN p.title ELSE t.title END, %s,u.nickname,
+ CASE WHEN p.parent_id IS NULL THEN p.title ELSE t.title END, %s,coalesce(u.name,''),
  p.created_at,p.bumped_at,p.pending,p.pin IS NOT NULL,p.announcement,
  EXISTS(SELECT 1 FROM forum_likes WHERE post_id=p.id AND user_id=$2),
  (SELECT count(*) FROM forum_likes WHERE post_id=p.id),
  (SELECT count(*) FROM forum_posts WHERE parent_id=p.id AND NOT pending),
  ARRAY(SELECT ordinal::int FROM forum_images WHERE post_id=p.id ORDER BY ordinal)
- FROM forum_posts p JOIN users u ON u.id=p.author_id LEFT JOIN forum_posts t ON t.id=p.parent_id
+ FROM forum_posts p LEFT JOIN users u ON u.id=p.author_id AND $2<>0 LEFT JOIN forum_posts t ON t.id=p.parent_id
  WHERE p.board=$1 AND `
 
 func (a *handler) forumRows(r *http.Request, b *forumBoard, body, where string, extra ...any) ([]forumTopic, error) {

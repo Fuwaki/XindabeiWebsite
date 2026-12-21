@@ -14,7 +14,7 @@ import (
 // publishing have routes outside /admin. New application routes stay private.
 var (
 	readPath  = regexp.MustCompile(`^/(|healthz|readyz|favicon\.ico|static/[a-z0-9][a-z0-9._-]*|auth/image|login|register|account|races|boards|submissions|tracks/[0-9]+/(signup|submit|board|events)|videos/[a-zA-Z0-9]+(/status)?|(docs|tech)(/p/[0-9]+(/image/[0-9]+)?)?)$`)
-	writePath = regexp.MustCompile(`^/(login|register|account|logout|tracks/[0-9]+/(signup|withdraw|submit)|videos/[0-9]+/(begin|chunk))$`)
+	writePath = regexp.MustCompile(`^/(login|register|account|logout|tracks/[0-9]+/(signup|submit)|videos/[0-9]+/(begin|chunk))$`)
 )
 
 func allowed(r *http.Request) bool {

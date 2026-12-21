@@ -13,9 +13,9 @@ import (
 
 func TestAnnouncementPublishing(t *testing.T) {
 	a := testkit.New(t)
-	_, err := a.DB.Exec(t.Context(), `INSERT INTO users(name,qq,nickname,email,grade,student_id,class,phone,password_hash,role)
- VALUES('教师','30001','老师','30111@local.test','26','30111','测试班','13000000000','','admin'),
- ('同学','30002','学生','30112@local.test','26','30112','测试班','13000000001','','user');
+	_, err := a.DB.Exec(t.Context(), `INSERT INTO users(name,qq,email,grade,student_id,class,phone,password_hash,role)
+ VALUES('教师','30001','30111@local.test','26','30111','测试班','13000000000','','admin'),
+ ('同学','30002','30112@local.test','26','30112','测试班','13000000001','','user');
  INSERT INTO forum_posts (board,author_id,title,body) VALUES ('docs',2,'往期培训','旧资料');
  INSERT INTO forum_posts (board,author_id,parent_id,title,body) VALUES ('docs',2,1,'','历史回复')`)
 	if err != nil {

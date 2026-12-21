@@ -35,11 +35,11 @@ type race struct {
 	Tracks                 []raceTrack
 }
 type raceTrack struct {
-	ID              int64
-	Name, Unit      string
-	Asc             bool
-	Version         int64
-	Count, Requests int
+	ID         int64
+	Name, Unit string
+	Asc        bool
+	Version    int64
+	Count      int
 }
 
 func (e race) Open() bool {
@@ -92,9 +92,8 @@ func Register(a *web.App, mux *http.ServeMux) {
 	}
 	route("GET /tracks/{id}/signup", "race.signup", s.signup)
 	route("POST /tracks/{id}/signup", "race.signup", s.change(s.register))
-	route("POST /tracks/{id}/withdraw", "race.signup", s.change(s.withdraw))
 	route("GET /tracks/{id}/entries", "race.entries", s.roster)
-	route("POST /tracks/{id}/entries", "race.entries", s.change(s.decide))
+	route("POST /tracks/{id}/entries", "race.entries", s.change(s.removeMember))
 	route("GET /tracks/{id}/score", "race.score", s.roster)
 	route("POST /tracks/{id}/score", "race.score", s.change(s.score))
 	route("GET /submissions", "race.submit", s.submissions)
@@ -131,9 +130,9 @@ func raceError(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 type raceMine struct {
-	TrackID                        int64
-	Title, Track, Team, Withdrawal string
-	Captain, Board, SelfSubmit     bool
+	TrackID                    int64
+	Title, Track, Team         string
+	Captain, Board, SelfSubmit bool
 }
 type raceList struct {
 	Notices    []notice
@@ -151,7 +150,7 @@ func (s *raceApp) list(w http.ResponseWriter, r *http.Request) {
 	var d raceList
 	ctx := r.Context()
 	if u := web.Current(r); u != nil {
-		rows, err := s.DB.Query(ctx, `SELECT t.id,r.title,t.name,g.name,m.withdrawal,m.position=1,r.board,r.self_submit
+		rows, err := s.DB.Query(ctx, `SELECT t.id,r.title,t.name,g.name,m.position=1,r.board,r.self_submit
   FROM race_members m JOIN race_teams g ON g.id=m.team_id JOIN race_tracks t ON t.id=m.track_id JOIN races r ON r.id=t.race_id
   WHERE user_id=$1 ORDER BY r.reg_end DESC,t.id`, u.ID)
 		if err == nil {
@@ -168,8 +167,7 @@ func (s *raceApp) list(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Prev = p - 1
 	rows, err := s.DB.Query(ctx, `SELECT `+raceCols+`,t.id,t.name,t.unit,t.ascending,
- (SELECT count(*) FROM race_teams WHERE track_id=t.id),
- (SELECT count(*) FROM race_members WHERE track_id=t.id AND withdrawal='pending')
+ (SELECT count(*) FROM race_teams WHERE track_id=t.id)
  FROM (SELECT * FROM races ORDER BY pending_schedule,reg_end>=now() DESC, reg_end DESC,id DESC LIMIT 11 OFFSET $1) r
  JOIN race_tracks t ON t.race_id=r.id ORDER BY r.pending_schedule,r.reg_end>=now() DESC,r.reg_end DESC,r.id DESC,t.id`, 10*(p-1))
 	if err != nil {
@@ -181,7 +179,7 @@ func (s *raceApp) list(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var e race
 		var t raceTrack
-		if err = rows.Scan(append(e.dest(), &t.ID, &t.Name, &t.Unit, &t.Asc, &t.Count, &t.Requests)...); err != nil {
+		if err = rows.Scan(append(e.dest(), &t.ID, &t.Name, &t.Unit, &t.Asc, &t.Count)...); err != nil {
 			raceError(w, r, err)
 			return
 		}
@@ -220,7 +218,7 @@ func (s *raceApp) edit(w http.ResponseWriter, r *http.Request) {
 			raceError(w, r, err)
 			return
 		}
-		rows, err := s.DB.Query(ctx, "SELECT id,name,unit,ascending,revision,0,0 FROM race_tracks WHERE race_id=$1 ORDER BY id", e.ID)
+		rows, err := s.DB.Query(ctx, "SELECT id,name,unit,ascending,revision,0 FROM race_tracks WHERE race_id=$1 ORDER BY id", e.ID)
 		if err == nil {
 			e.Tracks, err = pgx.CollectRows(rows, pgx.RowToStructByPos[raceTrack])
 		}
@@ -260,11 +258,11 @@ func raceForm(r *http.Request) (race, error) {
 	if e.Min < 1 || e.Max < e.Min || e.Max > 30 {
 		return e, raceProblem("人数范围须在 1 到 30 之间")
 	}
-	used := map[string]bool{"姓名": true, "QQ": true}
+	used := map[string]bool{"姓名": true, "学号": true}
 	for _, key := range strings.FieldsFunc(get("fields"), func(c rune) bool { return strings.ContainsRune("，,、\r\n", c) }) {
 		key = strings.TrimSpace(key)
 		if !raceText(key, 24) || used[key] || len(e.Fields) >= 12 {
-			return e, raceProblem("附加字段最多 12 个，每项 1–24 字，不可重复或包含姓名、QQ")
+			return e, raceProblem("附加字段最多 12 个，每项 1–24 字，不可重复或包含姓名、学号")
 		}
 		used[key] = true
 		e.Fields = append(e.Fields, key)

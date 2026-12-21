@@ -78,7 +78,9 @@ func adminFail(w http.ResponseWriter, r *http.Request) {
 }
 func (a *handler) auditList(w http.ResponseWriter, r *http.Request) {
 	d, offset := adminPager(r)
-	rows, err := a.DB.Query(r.Context(), `SELECT l.created_at,coalesce(u.nickname,'系统')||' #'||l.actor,l.action,l.detail FROM audit_log l LEFT JOIN users u ON u.id=l.actor ORDER BY l.id DESC LIMIT 31 OFFSET $1`, offset)
+	rows, err := a.DB.Query(r.Context(), `SELECT l.created_at,
+ (CASE WHEN l.actor=0 THEN '系统' ELSE coalesce(nullif(u.name,''),'用户') END)||' #'||l.actor,l.action,l.detail
+ FROM audit_log l LEFT JOIN users u ON u.id=l.actor AND $2 ORDER BY l.id DESC LIMIT 31 OFFSET $1`, offset, web.Current(r).Can("system.users"))
 	if err != nil {
 		adminFail(w, r)
 		return
@@ -109,9 +111,9 @@ func (a *handler) userList(w http.ResponseWriter, r *http.Request) {
 		web.Fail(w, r, 400, "搜索内容过长")
 		return
 	}
-	rows, err := a.DB.Query(r.Context(), `SELECT id,nickname,role,disabled,name,student_id FROM users
- WHERE $1='' OR id::text=$1 OR strpos(lower(nickname),lower($1))>0
- OR ($2 AND (student_id=lower($1) OR name=$1 OR email=lower($1) OR qq=$1))
+	rows, err := a.DB.Query(r.Context(), `SELECT id,role,disabled,name,student_id FROM users
+ WHERE $1='' OR id::text=$1
+ OR ($2 AND (student_id=lower($1) OR strpos(lower(name),lower($1))>0 OR email=lower($1) OR qq=$1))
  ORDER BY id DESC LIMIT 31 OFFSET $3`, d.Search, web.Current(r).Can("system.users"), offset)
 	if err != nil {
 		adminFail(w, r)
@@ -120,7 +122,7 @@ func (a *handler) userList(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	for rows.Next() {
 		var x accountInfo
-		if rows.Scan(&x.ID, &x.Nickname, &x.Role, &x.Disabled, &x.Name, &x.StudentID) != nil {
+		if rows.Scan(&x.ID, &x.Role, &x.Disabled, &x.Name, &x.StudentID) != nil {
 			adminFail(w, r)
 			return
 		}
@@ -158,9 +160,9 @@ func (a *handler) userSettings(w http.ResponseWriter, r *http.Request) {
 		d.CanGrant = true
 	} else {
 		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		err = tx.QueryRow(ctx, `SELECT id,name,nickname,student_id,grade,class,phone,qq,email,role,disabled,email_verified,
+		err = tx.QueryRow(ctx, `SELECT id,name,student_id,grade,class,phone,qq,email,role,disabled,email_verified,
  EXISTS(SELECT 1 FROM user_permissions WHERE user_id=users.id AND allowed AND permission=ANY($2::text[]))
- FROM users WHERE id=$1 FOR UPDATE`, id, web.ManagementKeys()).Scan(&x.ID, &x.Name, &x.Nickname, &x.StudentID, &x.Grade, &x.Class, &x.Phone, &x.QQ, &x.Email, &x.Role, &x.Disabled, &x.Verified, &x.Protected)
+ FROM users WHERE id=$1 FOR UPDATE`, id, web.ManagementKeys()).Scan(&x.ID, &x.Name, &x.StudentID, &x.Grade, &x.Class, &x.Phone, &x.QQ, &x.Email, &x.Role, &x.Disabled, &x.Verified, &x.Protected)
 		if err == pgx.ErrNoRows {
 			web.Fail(w, r, 404, "用户不存在")
 			return
@@ -260,7 +262,6 @@ func (a *handler) userSettings(w http.ResponseWriter, r *http.Request) {
 	case action == "profile" && d.CanEdit:
 		get := func(k string) string { return strings.TrimSpace(r.PostFormValue(k)) }
 		x.Name = get("name")
-		x.Nickname = get("nickname")
 		x.StudentID = strings.ToLower(get("student_id"))
 		x.Class = get("class")
 		x.Grade = get("grade")
@@ -275,11 +276,7 @@ func (a *handler) userSettings(w http.ResponseWriter, r *http.Request) {
 			web.Fail(w, r, 400, "该学号为系统保留账号")
 			return
 		}
-		if x.Nickname == "" {
-			web.Fail(w, r, 400, "昵称不能为空")
-			return
-		}
-		_, err = tx.Exec(ctx, `UPDATE users SET name=$1,nickname=$2,student_id=$3,class=$4,grade=$5,qq=$6,email_verified=email_verified AND email=$7,email=$7,phone=$8 WHERE id=$9`, x.Name, x.Nickname, x.StudentID, x.Class, x.Grade, x.QQ, x.Email, x.Phone, x.ID)
+		_, err = tx.Exec(ctx, `UPDATE users SET name=$1,student_id=$2,class=$3,grade=$4,qq=$5,email_verified=email_verified AND email=$6,email=$6,phone=$7 WHERE id=$8`, x.Name, x.StudentID, x.Class, x.Grade, x.QQ, x.Email, x.Phone, x.ID)
 		if err != nil {
 			web.Fail(w, r, 409, "无法保存，请检查学号、QQ 或邮箱是否已被使用")
 			return

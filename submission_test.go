@@ -24,8 +24,8 @@ func TestSubmissionLatest(t *testing.T) {
 	}
 	form := url.Values{"title": {"无裁判校赛"}, "start": {"2020-01-01T09:00"}, "end": {"2098-12-25T08:00"}, "min": {"1"}, "max": {"2"}, "track": {"赛道"}, "unit": {"s"}, "order": {"asc"}, "board": {"on"}, "self_submit": {"on"}, "submit_start": {"2020-01-01T09:00"}, "submit_end": {"2098-12-25T08:00"}, "submit_limit": {"2"}}
 	run(1, "/races/new", form, 303)
-	run(2, "/tracks/1/signup", url.Values{"team": {"甲队"}, "name1": {"成员2"}, "qq1": {"100002"}, "name2": {"成员3"}, "qq2": {"100003"}}, 303)
-	run(4, "/tracks/1/signup", url.Values{"team": {"乙队"}, "name1": {"成员4"}, "qq1": {"100004"}}, 303)
+	run(2, "/tracks/1/signup", url.Values{"team": {"甲队"}, "name1": {"成员2"}, "student_id1": {"025-a2"}, "name2": {"成员3"}, "student_id2": {"025-a3"}}, 303)
+	run(4, "/tracks/1/signup", url.Values{"team": {"乙队"}, "name1": {"成员4"}, "student_id1": {"025-a4"}}, 303)
 	run(0, "/submissions", nil, 303)
 	run(1, "/tracks/1/submit", nil, 403)
 	for _, path := range []string{"/submissions", "/races"} {
@@ -69,6 +69,7 @@ func TestSubmissionLatest(t *testing.T) {
 	server := httptest.NewServer(h)
 	defer server.Close()
 	req, _ := http.NewRequest("GET", server.URL+"/tracks/1/events?v=3", nil)
+	browserChecked(req)
 	req.AddCookie(&http.Cookie{Name: web.SessionCookie, Value: "race-test-session-id-4"})
 	client := server.Client()
 	client.Timeout = 8 * time.Second
@@ -84,9 +85,13 @@ func TestSubmissionLatest(t *testing.T) {
 	post(3, 1, 3, "15.601", 303)
 	check := func(score string, n int) {
 		t.Helper()
-		expected := fmt.Sprintf("data:[1,%q,%q]", score, video(n))
-		if n == 0 {
-			expected = fmt.Sprintf("data:[1,%q]", score)
+		vid := ""
+		if n != 0 {
+			vid = video(n)
+		}
+		expected := fmt.Sprintf(`data:[1,%q,%q,"甲队","成员2、成员3"]`, score, vid)
+		if score == "" {
+			expected = "data:[1]"
 		}
 		found := false
 		for read.Scan() {
@@ -105,7 +110,7 @@ func TestSubmissionLatest(t *testing.T) {
 			t.Fatalf("SSE ended before %s", expected)
 		}
 		html := run(4, "/tracks/1/board", nil, 200)
-		if !strings.Contains(html, score) || n != 0 && !strings.Contains(html, video(n)) || n == 0 && strings.Contains(html, "/videos/") {
+		if strings.Contains(html, "乙队") || strings.Contains(html, "甲队") != (score != "") || !strings.Contains(html, score) || n != 0 && !strings.Contains(html, video(n)) || n == 0 && strings.Contains(html, "/videos/") {
 			t.Fatal("inconsistent leaderboard")
 		}
 	}
@@ -122,17 +127,25 @@ func TestSubmissionLatest(t *testing.T) {
 	run(2, "/tracks/1/score", decision, 403)
 	run(1, "/tracks/1/score", decision, 303)
 	check("12", 1)
+	decision.Set("submission", "1")
+	run(1, "/tracks/1/score", decision, 303)
+	check("", 0)
+	decision.Set("submission", "2")
 	decision.Set("decision", "restore")
 	run(1, "/tracks/1/score", decision, 303)
 	check("15.601", 3)
 	run(1, "/tracks/1/score", url.Values{"team": {"1"}, "score": {"20"}}, 303)
 	check("20", 0)
+	run(1, "/tracks/1/score", url.Values{"team": {"1"}, "score": {""}}, 303)
+	check("", 0)
 	form.Set("submit_end", "2020-02-02T10:00")
 	run(1, "/races/1/edit", form, 303)
 	post(4, 2, 2, "17", 400)
 	form.Del("self_submit")
 	run(1, "/races/1/edit", form, 303)
 	post(4, 2, 2, "17", 400)
-	run(2, "/tracks/1/withdraw", url.Values{}, 303)
-	run(1, "/tracks/1/entries", url.Values{"team": {"1"}, "user": {"2"}, "decision": {"approve"}}, 303)
+	run(1, "/tracks/1/entries", url.Values{"team": {"1"}, "user": {"2"}, "decision": {"dissolve"}}, 303)
+	if strings.Contains(run(1, "/tracks/1/entries", nil, 200), "甲队") {
+		t.Fatal("captain removal must dissolve the entire team")
+	}
 }

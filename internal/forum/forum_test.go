@@ -22,7 +22,7 @@ func TestForumFlow(t *testing.T) {
 	routes := http.NewServeMux()
 	Register(a, routes)
 	author := &web.User{Role: "user", Grants: map[string]bool{"tech.read": true, "tech.post": true, "tech.comment": true, "tech.upload": true, "tech.like": true}}
-	if err := a.DB.QueryRow(t.Context(), `INSERT INTO users(name,qq,nickname,email,grade,student_id,class,phone,password_hash) VALUES('用户','30111','昵称','30111@local.test','26','30111','测试班','13000000000','') RETURNING id`).Scan(&author.ID); err != nil {
+	if err := a.DB.QueryRow(t.Context(), `INSERT INTO users(name,qq,email,grade,student_id,class,phone,password_hash) VALUES('张同学','30111','30111@local.test','26','30111','测试班','13000000000','') RETURNING id`).Scan(&author.ID); err != nil {
 		t.Fatal(err)
 	}
 	admin := &web.User{ID: author.ID, Role: "root"}
@@ -104,7 +104,11 @@ func TestForumFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	request(admin, path+"/action", url.Values{"op": {"pin"}}, 409)
-	request(nil, "/tech", nil, 200)
+	for _, page := range []string{"/tech", path} {
+		if strings.Contains(request(nil, page, nil, 200), "张同学") || !strings.Contains(request(admin, page, nil, 200), "张同学") {
+			t.Fatalf("incorrect author visibility on %s", page)
+		}
+	}
 	request(author, path+"/action", url.Values{"op": {"delete"}}, 303)
 	request(nil, path, nil, 404)
 	request(nil, path+"/image/1?preview=1", nil, 404)

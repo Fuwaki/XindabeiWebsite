@@ -69,29 +69,9 @@ document.addEventListener('submit',async e=>{
 });
 window.addEventListener('pageshow',()=>document.querySelectorAll('[aria-busy]').forEach(el=>el.removeAttribute('aria-busy')));
 
-// Keep first-login details in this tab only. Passwords never enter storage.
 document.addEventListener('DOMContentLoaded',()=>{
  const alertText=document.getElementById('feedback-text').textContent;
  if(alertText)feedback(alertText);
- const setup=document.querySelector('form[data-setup]');
- const key='sc-setup';
- if(setup){
-  const fields=['name','email','qq','phone','class','grade'];
-  try{
-   const draft=JSON.parse(sessionStorage.getItem(key));
-   if(draft?.id===setup.dataset.setup && draft.until>Date.now() && !setup.querySelector('[role=alert]')){
-    for(const k of fields)if(!setup.elements[k].value)setup.elements[k].value=draft.values[k]||'';
-   }
-  }catch{}
-  function save(){
-   const values={};
-   for(const k of fields)values[k]=setup.elements[k].value;
-   try{sessionStorage.setItem(key,JSON.stringify({id:setup.dataset.setup,until:Date.now()+1800000,values}))}catch{}
-  }
-  setup.addEventListener('input',save);
-  setup.addEventListener('submit',save);
-  if(setup.querySelector('[role=alert]'))save();
- }else{try{sessionStorage.removeItem(key)}catch{}}
  const repeat=document.querySelector('input[name=confirm]');
  if(repeat)repeat.form.addEventListener('submit',e=>{
   if(repeat.value!==repeat.form.elements.password.value){

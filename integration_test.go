@@ -25,8 +25,8 @@ import (
 func seedUsers(t *testing.T, a *web.App, n int) {
 	t.Helper()
 	ctx := t.Context()
-	_, err := a.DB.Exec(ctx, `INSERT INTO users(name,qq,nickname,email,grade,student_id,class,phone,password_hash,role)
- SELECT '成员'||i, (100000+i)::text, '用户'||i, i||'@test.local','25',i::text,'A','1','-',CASE WHEN i=1 THEN 'root' ELSE 'user' END FROM generate_series(1,$1::int) i`, n)
+	_, err := a.DB.Exec(ctx, `INSERT INTO users(name,qq,email,grade,student_id,class,phone,password_hash,role)
+ SELECT '成员'||i, (100000+i)::text, i||'@test.local','25','025-a'||i,'A','1','-',CASE WHEN i=1 THEN 'root' ELSE 'user' END FROM generate_series(1,$1::int) i`, n)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,6 +36,10 @@ func seedUsers(t *testing.T, a *web.App, n int) {
 		t.Fatal(err)
 	}
 }
+func browserChecked(r *http.Request) {
+	r.AddCookie(&http.Cookie{Name: "sc_codec", Value: "avc1"})
+}
+
 func requestAs(t *testing.T, a *web.App, h http.Handler, id int, path string, values url.Values, want int) string {
 	t.Helper()
 	method := "GET"
@@ -43,6 +47,7 @@ func requestAs(t *testing.T, a *web.App, h http.Handler, id int, path string, va
 		method = "POST"
 	}
 	req := httptest.NewRequest(method, path, strings.NewReader(values.Encode()))
+	browserChecked(req)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if id != 0 {
 		token := fmt.Sprint("race-test-session-id-", id)
@@ -68,53 +73,107 @@ func TestRaceRegistration(t *testing.T) {
 	run(1, "/races/new", nil, 200)
 	form := url.Values{"title": {"信达杯"}, "start": {"2020-01-01T09:00"}, "end": {"2098-12-25T08:00"}, "min": {"1"}, "max": {"2"}, "track": {"甲", "乙"}, "unit": {"s", "分"}, "order": {"asc", "desc"}, "fields": {"学号"}, "board": {"on"}}
 	run(2, "/races/new", form, 403)
+	run(1, "/races/new", form, 400)
+	form.Set("fields", "专业班级")
 	run(1, "/races/new", form, 303)
 	run(1, "/races/1/edit", nil, 200)
 	run(0, "/races", nil, 200)
 	run(2, "/tracks/1/signup", nil, 200)
-	v := url.Values{"team": {"甲队"}, "name1": {"成员2"}, "qq1": {"100002"}, "f1_0": {"学号二"}, "name2": {"成员3"}, "qq2": {"错误"}, "f2_0": {"学号三"}}
+	v := url.Values{"team": {"甲队"}, "name1": {"成员2"}, "student_id1": {"025-a2"}, "f1_0": {"自动化二班"}, "name2": {"成员3"}, "f2_0": {"自动化三班"}}
 	run(2, "/tracks/1/signup", v, 400)
-	v.Set("qq2", "100003")
+	v.Set("student_id2", "100003") // A matching QQ is not a student ID.
+	run(2, "/tracks/1/signup", v, 400)
+	v.Set("student_id2", "025-a1")
+	run(2, "/tracks/1/signup", v, 400)
+	v.Set("student_id2", " 025-A3 ")
 	v.Set("name3", "成员1")
 	run(2, "/tracks/1/signup", v, 400)
 	v.Del("name3")
 	run(2, "/tracks/1/signup", v, 303)
 	v.Set("team", "新队")
 	run(2, "/tracks/1/signup", v, 400)
-	run(2, "/tracks/2/signup", v, 303)
-	var queued int
-	if err := a.DB.QueryRow(t.Context(), "SELECT count(*) FROM mail_queue").Scan(&queued); err != nil || queued != 4 {
-		t.Fatalf("queue %d %v", queued, err)
+	if _, err := a.DB.Exec(t.Context(), "UPDATE users SET email='' WHERE id=3"); err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(run(3, "/races", nil, 200), "甲队") {
-		t.Fatal("missing teammate registration")
+	run(2, "/tracks/2/signup", v, 303)
+	var recipients string
+	if err := a.DB.QueryRow(t.Context(), "SELECT string_agg(recipient,',' ORDER BY recipient) FROM mail_queue").Scan(&recipients); err != nil || recipients != "2@test.local,2@test.local,3@test.local" {
+		t.Fatalf("queue %q %v", recipients, err)
+	}
+	for _, uid := range []int{2, 3} {
+		mine := run(uid, "/races", nil, 200)
+		if !strings.Contains(mine, "甲队") || strings.Contains(mine, "申请退出") {
+			t.Fatal("registration missing or withdrawal still offered")
+		}
+		run(uid, "/tracks/1/withdraw", url.Values{}, 404)
 	}
 	run(0, "/tracks/1/board", nil, 303)
-	run(2, "/tracks/1/entries", nil, 403)
-	if !strings.Contains(run(1, "/tracks/1/entries", nil, 200), "学号三") {
-		t.Fatal("missing data")
+	if strings.Contains(run(2, "/tracks/1/board", nil, 200), "甲队") {
+		t.Fatal("unscored team listed")
 	}
-	run(1, "/tracks/1/score", nil, 200)
+	run(2, "/tracks/1/entries", nil, 403)
+	entries := run(1, "/tracks/1/entries", nil, 200)
+	if !strings.Contains(entries, "025-a3") || !strings.Contains(entries, "自动化三班") || strings.Contains(entries, "100003") {
+		t.Fatal("roster should contain the registered student ID and extra answers, not QQ")
+	}
+	if strings.Contains(run(1, "/tracks/1/score", nil, 200), "025-a3") {
+		t.Fatal("student ID visible to scorer")
+	}
 	var team int64
 	if err := a.DB.QueryRow(t.Context(), "SELECT id FROM race_teams WHERE track_id=1").Scan(&team); err != nil {
 		t.Fatal(err)
 	}
 	run(1, "/tracks/1/score", url.Values{"team": {fmt.Sprint(team)}, "score": {"5.120"}}, 303)
 	board := run(2, "/tracks/1/board", nil, 200)
-	if !strings.Contains(board, "5.12") || strings.Contains(board, "学号三") || strings.Contains(board, "100003") {
+	if !strings.Contains(board, "5.12") || strings.Contains(board, "自动化三班") || strings.Contains(board, "025-a3") || strings.Contains(board, "100003") {
 		t.Fatal("board missing score or showing private data")
 	}
-	for _, uid := range []int{3, 2} {
-		run(uid, "/tracks/1/withdraw", url.Values{}, 303)
-		run(1, "/tracks/1/entries", nil, 200)
-		run(1, "/tracks/1/entries", url.Values{"team": {fmt.Sprint(team)}, "user": {fmt.Sprint(uid)}, "decision": {"approve"}}, 303)
+	remove := url.Values{"team": {fmt.Sprint(team)}, "user": {"3"}, "decision": {"remove"}}
+	run(2, "/tracks/1/entries", remove, 403)
+	run(3, "/tracks/1/entries", remove, 403)
+	run(1, "/tracks/2/entries", remove, 400)
+	run(1, "/tracks/1/entries", remove, 303)
+	board = run(2, "/tracks/1/board", nil, 200)
+	if !strings.Contains(board, "5.12") || strings.Contains(board, "成员3") || strings.Contains(run(3, "/races", nil, 200), "甲队") {
+		t.Fatal("removing one teammate must preserve the team's score and revoke membership")
 	}
+	remove.Set("user", "2")
+	run(1, "/tracks/1/entries", remove, 400)
+	remove.Set("decision", "dissolve")
+	run(1, "/tracks/1/entries", remove, 303)
 	if strings.Contains(run(2, "/tracks/1/board", nil, 200), "甲队") {
-		t.Fatal("captain withdrawal")
+		t.Fatal("dissolved team still ranked")
 	}
 	form.Del("board")
 	run(1, "/races/1/edit", form, 303)
 	run(1, "/tracks/1/board", nil, 404)
+}
+
+func TestMinimumTeamRemoval(t *testing.T) {
+	a := testkit.New(t)
+	seedUsers(t, a, 4)
+	h := routes(a)
+	_, err := a.DB.Exec(t.Context(), `INSERT INTO races(title,details,reg_start,reg_end,minimum,maximum,fields,board) VALUES ('竞赛','',now(),now()+interval '1 day',2,3,'{}',true);
+ INSERT INTO race_tracks(race_id,name,unit,ascending) VALUES (1,'赛道','s',true);
+ INSERT INTO race_teams(track_id,name,score) VALUES (1,'三人队',0);
+ INSERT INTO race_members(track_id,team_id,user_id,position,answers) SELECT 1,1,i,i-1,'{}' FROM generate_series(2,4) i;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const path = "/tracks/1/entries"
+	remove := url.Values{"team": {"1"}, "user": {"4"}, "decision": {"remove"}}
+	requestAs(t, a, h, 1, path, remove, 303)
+	// An administrator still viewing the three-person roster cannot silently disband the team.
+	remove.Set("user", "3")
+	requestAs(t, a, h, 1, path, remove, 400)
+	if !strings.Contains(requestAs(t, a, h, 2, "/tracks/1/board", nil, 200), `data-score="0"`) {
+		t.Fatal("zero score should remain ranked")
+	}
+	remove.Set("decision", "dissolve")
+	requestAs(t, a, h, 1, path, remove, 303)
+	if strings.Contains(requestAs(t, a, h, 1, path, nil, 200), "三人队") {
+		t.Fatal("below-minimum team still registered")
+	}
 }
 
 // Optional loopback fan-out measurement; heap includes all HTTP clients.
@@ -159,8 +218,8 @@ func TestRaceSSELoad(t *testing.T) {
 		}
 		t.Logf("%s first request %v, HTML + assets %d bytes, gzip %d bytes", path, duration, total, compressed.Len())
 	}
-	measure("/races", "site.css", "race.css", "site.js", "mark.svg")
-	measure("/tracks/1/board", "site.css", "race.css", "site.js", "race.js", "mark.svg")
+	measure("/races", "site.css", "race.css", "site.js", "browser.js", "mark.svg")
+	measure("/tracks/1/board", "site.css", "race.css", "site.js", "browser.js", "race.js", "mark.svg")
 	server := httptest.NewServer(h)
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
@@ -174,6 +233,7 @@ func TestRaceSSELoad(t *testing.T) {
 		dials <- struct{}{}
 		go func(user int) {
 			req, _ := http.NewRequestWithContext(ctx, "GET", server.URL+"/tracks/1/events?v=0", nil)
+			browserChecked(req)
 			req.AddCookie(&http.Cookie{Name: web.SessionCookie, Value: fmt.Sprint("race-test-session-id-", user)})
 			res, err := server.Client().Do(req)
 			<-dials
@@ -190,7 +250,7 @@ func TestRaceSSELoad(t *testing.T) {
 			ready <- nil
 			for scanner.Scan() {
 				if strings.HasPrefix(scanner.Text(), "data:") {
-					if scanner.Text() != `data:[1,"17.123"]` {
+					if scanner.Text() != `data:[1,"17.123","","队1","成员1"]` {
 						received <- fmt.Errorf("wrong event %q", scanner.Text())
 						return
 					}

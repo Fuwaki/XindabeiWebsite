@@ -21,8 +21,9 @@ func TestMigrationFromLegacy(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	seedUsers(t, a, 2)
-	if _, err := a.DB.Exec(ctx, `INSERT INTO permission_defaults(permission,allowed) VALUES('tech.post',false);
+	if _, err := a.DB.Exec(ctx, `INSERT INTO users(id,name,qq,nickname,email,grade,student_id,class,phone,password_hash)
+ VALUES(2,'成员二','100002','旧作者','2@test.local','25','20250002','自动化一班','13800000000','-');
+ INSERT INTO permission_defaults(permission,allowed) VALUES('tech.post',false);
  INSERT INTO forum_posts(board,author_id,title,body) VALUES('tech',2,'保留','旧数据')`); err != nil {
 		t.Fatal(err)
 	}

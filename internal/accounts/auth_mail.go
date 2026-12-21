@@ -23,13 +23,13 @@ import (
 )
 
 type mailConfig struct {
-	Enabled, Verify bool
-	Host            string
-	Port            int
-	Name            string
-	Sender          string
-	Mode            string
-	Secret          []byte
+	Enabled bool
+	Host    string
+	Port    int
+	Name    string
+	Sender  string
+	Mode    string
+	Secret  []byte
 }
 
 var mailHost = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$`)
@@ -114,7 +114,7 @@ func (c mailConfig) send(ctx context.Context, password, recipient, title, body s
 
 func (a *Service) mailSettings(ctx context.Context) (mailConfig, error) {
 	var c mailConfig
-	err := a.DB.QueryRow(ctx, "SELECT enabled,verify,host,port,mode,sender,username,secret FROM mail_settings WHERE singleton").Scan(&c.Enabled, &c.Verify, &c.Host, &c.Port, &c.Mode, &c.Sender, &c.Name, &c.Secret)
+	err := a.DB.QueryRow(ctx, "SELECT enabled,host,port,mode,sender,username,secret FROM mail_settings WHERE singleton").Scan(&c.Enabled, &c.Host, &c.Port, &c.Mode, &c.Sender, &c.Name, &c.Secret)
 	return c, err
 }
 
@@ -194,6 +194,10 @@ func (h *Service) mailAdmin(w http.ResponseWriter, r *http.Request) {
 			_, err = h.DB.Exec(r.Context(), "UPDATE mail_queue SET attempts=0,due=now() WHERE attempts>=24")
 			msg = "已重新加入队列"
 		case "test":
+			if u.Email == "" {
+				web.Fail(w, r, 400, "请先在个人资料中绑定邮箱")
+				return
+			}
 			if !h.Allow("mailtest:"+web.ClientIP(r), 4, time.Minute) {
 				authSlow(w, r)
 				return
@@ -212,11 +216,6 @@ func (h *Service) mailAdmin(w http.ResponseWriter, r *http.Request) {
 			c.Mode = form("mode")
 			c.Sender = form("sender")
 			c.Enabled = form("enabled") == "on"
-			c.Verify = form("verify") == "on"
-			if c.Verify && !c.Enabled {
-				web.Fail(w, r, 400, "启用注册验证前请先开启发信")
-				return
-			}
 			password := r.PostFormValue("secret")
 			if len(password) > 1024 || strings.Contains(password, "\x00") {
 				web.Fail(w, r, 400, "请检查 SMTP 密码")
@@ -237,7 +236,7 @@ func (h *Service) mailAdmin(w http.ResponseWriter, r *http.Request) {
 				web.Fail(w, r, 400, "请检查 SMTP 地址、端口、账号、密码和发信邮箱")
 				return
 			}
-			_, err = h.DB.Exec(r.Context(), `UPDATE mail_settings SET enabled=$1,verify=$2,host=$3,port=$4,mode=$5,sender=$6,username=$7,secret=$8 WHERE singleton`, c.Enabled, c.Verify, c.Host, c.Port, c.Mode, c.Sender, c.Name, c.Secret)
+			_, err = h.DB.Exec(r.Context(), `UPDATE mail_settings SET enabled=$1,host=$2,port=$3,mode=$4,sender=$5,username=$6,secret=$7 WHERE singleton`, c.Enabled, c.Host, c.Port, c.Mode, c.Sender, c.Name, c.Secret)
 			msg = "配置已保存"
 		default:
 			web.Fail(w, r, 400, "操作无效")

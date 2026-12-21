@@ -58,7 +58,7 @@ go build -o .local/smartcar.exe .
 | --- | --- |
 | 路由、授权、表单 | main.go 注册模块。internal/web 负责会话、权限和响应。写操作校验权限，使用 web.Fail 返回错误，保留原表单。 |
 | 首页、公告、资料 | internal/race/catalog.go、internal/forum、internal/web/templates/races.html。FORUM_ENABLED 默认关闭，接口和管理项同时受限。 |
-| 报名、队员、退队 | internal/race/race_signup.go。按实名与 QQ 匹配账号，同一用户每赛道一队。邮件通过 internal/outbox 入队。 |
+| 报名、队员、退队 | internal/race/race_signup.go。按实名与学号匹配账号，同一用户每赛道一队。邮件通过 internal/outbox 入队。 |
 | 提交与榜单 | internal/race/submissions.go、race_events.go 和 internal/web/static/race.js。信达杯按加减秒后的最快有效成绩上榜，普通赛按最新有效成绩上榜，变更须同步推送。 |
 | 视频 | internal/video 处理上传、转码、存储与播放。后台 /admin/video 配置限制和存储。切换后既有成片仍从原位置读取。 |
 | 数据库 | internal/schema/migrations。保留已发布 SQL 的编号、文件名和内容。新迁移按序追加，版本和校验和在启动时检查。 |

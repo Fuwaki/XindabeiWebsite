@@ -1,3 +1,20 @@
+{{define "browser_notice"}}
+<section id="browser-check" class="wrap">
+<div class="panel stack">
+<h1>{{siteName}}</h1>
+<p id="browser-status" role="status">本网站需要支持视频压缩的现代浏览器。请启用 JavaScript 和 Cookie。</p>
+<p class="muted">请通过 HTTPS 访问，使用支持 WebCodecs 和 H.264 编解码的最新版浏览器。若在微信等应用中打开，请改用系统浏览器。</p>
+<a href="">重新检测</a>
+</div></section>
+<script type="module" src="{{asset "browser.js"}}"></script>
+{{end}}
+{{define "browser_check"}}<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>浏览器检测 · {{siteName}}</title>
+<link rel="stylesheet" href="{{asset "site.css"}}">
+</head><body>{{template "browser_notice"}}</body></html>{{end}}
+
 {{define "head"}}<!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,6 +27,8 @@
 {{if or (eq .Active "races") (eq .Active "boards") (eq .Active "submissions")}}<link rel="stylesheet" href="{{asset "race.css"}}">{{end}}
 {{if or (eq .Active "account") (eq .Active "admin")}}<link rel="stylesheet" href="{{asset "auth.css"}}">{{end}}
 </head><body>
+{{template "browser_notice"}}
+<div id="site" hidden inert>
 <header class="bar"><div class="wrap top">
 <a class="brand" href="/" title="湖南科技大学 · {{siteName}}"><img width="38" height="38" alt="" src="{{asset "mark.svg"}}"><span>{{siteName}}</span></a>
 <nav class="mainnav" aria-label="主导航">
@@ -19,10 +38,10 @@
 </nav>
 <div class="usernav">
 <button id="theme" title="切换亮色或深色" aria-label="切换亮色或深色"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8"><path class="moon" d="M21 13A9 9 0 0 1 11 3 9 9 0 1 0 21 13Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3"/></g></svg></button>
-{{if .User}}{{if and (staff .User) (not .User.Temporary)}}<a href="/admin">管理</a>{{end}}<a class="me" title="个人资料" href="/account">{{.User.Nickname}}</a>
+{{if .User}}{{if and (staff .User) (not .User.Temporary)}}<a href="/admin">管理</a>{{end}}<a class="me" title="个人资料" href="/account">{{or .User.Name "个人资料"}}</a>
 {{else}}<a href="/login">登录</a><a class="btn primary" href="/register">注册</a>{{end}}
 </div></div></header>
 <dialog id="feedback" aria-labelledby="feedback-text"><p id="feedback-text">{{.Alert}}</p><form method="dialog"><button class="primary">知道了</button></form></dialog>
 <main class="wrap stack">{{end}}
-{{define "foot"}}</main><footer class="wrap small muted">湖南科技大学 · 信息学院创新中心</footer></body></html>{{end}}
+{{define "foot"}}</main><footer class="wrap small muted">湖南科技大学 · 信息学院创新中心</footer></div></body></html>{{end}}
 {{define "csrf"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}

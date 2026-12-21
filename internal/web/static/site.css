@@ -11,6 +11,7 @@ h3{font-size:1rem}
 a,summary{color:var(--accent);text-decoration:none;cursor:pointer}
 a:hover,summary:hover{text-decoration:underline}
 .wrap{width:min(1100px,calc(100% - 48px));margin-inline:auto}
+#browser-check{max-width:520px;margin:12vh auto 0}
 .bar{background:var(--paper);border-bottom:1px solid var(--line)}
 .top,.brand,.mainnav,.usernav{display:flex;align-items:center}
 .top{min-height:64px;gap:clamp(20px,4vw,60px)}
@@ -84,9 +85,9 @@ th,td{padding:8px 6px}
 input,select,textarea,label :is(input:not([type=checkbox],[type=radio]),select,textarea){font-size:16px}
 }
 @media(max-width:425px){.usernav{gap:8px}.me{max-width:4em}.brand{font-size:15px;letter-spacing:-.03em}.brand img{width:28px;height:28px}}
-@media(max-width:360px){.wrap{width:calc(100% - 16px)}.usernav{gap:6px}.brand{font-size:14px}.brand img{display:none}.me{max-width:3.5em}}
+@media(max-width:360px){.wrap{width:calc(100% - 16px)}.usernav{gap:6px}.brand{font-size:14px}.brand img{display:none}}
 #feedback{background:var(--paper);color:var(--ink);border:1px solid var(--line);padding:20px;border-radius:10px;width:min(350px,90vw)}
 #feedback::backdrop{background:rgba(0,0,0,.4)}
 #feedback form{text-align:right;margin-top:16px}
-@media(max-width:405px){.brand{font-size:14px;gap:5px}.brand img{width:24px;height:24px}.usernav{gap:6px}.me{max-width:3.3em}}
+@media(max-width:405px){.brand{font-size:14px;gap:5px}.brand img{width:24px;height:24px}.usernav{gap:6px}}
 @media(max-width:350px){.brand img{display:none}.brand{font-size:13px}.top{letter-spacing:-.04em}}

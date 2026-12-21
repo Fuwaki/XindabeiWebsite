@@ -63,7 +63,7 @@ func TestParticipantRoutes(t *testing.T) {
 	for method, paths := range map[string]string{
 		"GET":  "/ /races /readyz /boards /static/site.js?v=123 /auth/image?id=k /account /login?next=%2Fraces /register /tracks/2/signup /tracks/2/board /tracks/2/events?v=85 /submissions /tracks/2/submit /videos/xyz/status /videos/xyz /docs?view=announcements /docs/p/7 /docs/p/7/image/0?preview=1 /tech",
 		"HEAD": "/readyz /videos/abc",
-		"POST": "/login /register /account /logout /tracks/1/signup /tracks/1/withdraw /tracks/1/submit /videos/3/begin /videos/3/chunk",
+		"POST": "/login /register /account /logout /tracks/1/signup /tracks/1/submit /videos/3/begin /videos/3/chunk",
 	} {
 		for _, path := range strings.Fields(paths) {
 			if !allowed(localRequest(method, path)) {
@@ -71,7 +71,7 @@ func TestParticipantRoutes(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range strings.Fields("/admin /admin/ /admin/users /admin/video /admin/mail /admin/words /%61dmin /admin%2flog //admin /static/../admin /static/.. /docs?view=%72eview /docs/p/3/action /races/new /races/2/edit /tracks/2/score /tracks/2/entries /docs/new /tech/new /future http://example.org/races") {
+	for _, path := range strings.Fields("/admin /admin/ /admin/users /admin/video /admin/mail /admin/words /%61dmin /admin%2flog //admin /static/../admin /static/.. /docs?view=%72eview /docs/p/3/action /races/new /races/2/edit /tracks/2/score /tracks/2/entries /tracks/2/withdraw /docs/new /tech/new /future http://example.org/races") {
 		for _, method := range []string{"GET", "HEAD", "POST"} {
 			if allowed(localRequest(method, path)) {
 				t.Errorf("accepted %s %s", method, path)

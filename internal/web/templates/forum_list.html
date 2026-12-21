@@ -26,7 +26,7 @@
 <section class="panel forum-pins">
 {{range .Pinned}}<div class="item spread">
 <div class="forum-name"><span class="badge">置顶</span> {{if .Announcement}}<span class="badge">通知公告</span> {{end}}<a href="/{{$.Data.Code}}/p/{{.ID}}">{{.Title}}</a></div>
-<span class="muted small">{{.Nickname}}{{if forumEnabled}} · {{.Replies}} 回复{{else}} · {{timefmt .Created}}{{end}}</span>
+<span class="muted small">{{with .AuthorName}}{{.}} · {{end}}{{if forumEnabled}}{{.Replies}} 回复{{else}}{{timefmt .Created}}{{end}}</span>
 </div>{{end}}
 </section>
 {{end}}
@@ -39,7 +39,7 @@
 {{if .Announcement}}<span class="badge">通知公告</span> {{end}}{{if .Parent}}<span class="muted small">回复</span> {{end}}<a href="/{{$.Data.Code}}/p/{{.ID}}">{{.Title}}</a></div>
 </div>
 {{if .Body}}<p class="forum-preview">{{.Body}}</p>{{end}}
-<div class="spread small"><span>{{.Nickname}} · {{timefmt .Created}}{{if .Images}} · {{len .Images}} 张图片{{end}}</span>{{if and forumEnabled (not .Parent)}}<span>{{.Likes}} 赞 · {{.Replies}} 回复</span>{{end}}</div>
+<div class="spread small"><span>{{with .AuthorName}}{{.}} · {{end}}{{timefmt .Created}}{{if .Images}} · {{len .Images}} 张图片{{end}}</span>{{if and forumEnabled (not .Parent)}}<span>{{.Likes}} 赞 · {{.Replies}} 回复</span>{{end}}</div>
 </article>
 {{else}}
 <div class="empty">{{if .Query}}没有匹配的标题{{else if eq .View "review"}}没有待审核内容{{else if eq .View "mine"}}还没有发布内容{{else if eq .View "announcements"}}暂无公告{{else if not forumEnabled}}{{if .Pinned}}暂无其他资料{{else}}暂无资料{{end}}{{else if .Pinned}}暂无其他主题{{else}}暂无主题{{end}}</div>

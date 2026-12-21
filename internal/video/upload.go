@@ -25,7 +25,7 @@ import (
 
 const (
 	chunkSize = 256 << 10
-	maxSource = 500 << 20
+	maxSource = 80 << 20
 	maxOutput = 200 << 20
 )
 
@@ -204,7 +204,7 @@ func (s *service) write(w http.ResponseWriter, r *http.Request) {
 		size, err := strconv.ParseInt(r.PostFormValue("size"), 10, 64)
 		fp := r.PostFormValue("fingerprint")
 		if err != nil || size < 16 || size > maxSource || !fingerprintPattern.MatchString(fp) {
-			return problem{400, "请选择不超过 500 MiB 的视频"}
+			return problem{400, "请在浏览器中压缩视频，上传文件不能超过 80 MiB"}
 		}
 		if fp == v.Fingerprint && size == v.Total && v.Error == "" {
 			_, err = tx.Exec(ctx, "UPDATE race_videos SET updated_at=now() WHERE id=$1", v.ID)

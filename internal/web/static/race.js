@@ -21,20 +21,22 @@
  const body = board.tBodies[0];
  const entries = new Map(Array.from(body.rows, tr => [Number(tr.dataset.id), tr]));
  const sign = board.dataset.asc === 'true' ? 1 : -1;
- const score = tr => tr.dataset.score === '' ? Infinity : sign * Number(tr.dataset.score);
+ const score = tr => sign * Number(tr.dataset.score);
  function update([id, value, video, team, members]) {
    let row = entries.get(id);
    if (value === undefined) {
-     row?.remove();
+     if (!row) return;
+     row.remove();
      entries.delete(id);
    } else {
      if (!row) {
        row = body.insertRow();
+       row.dataset.id = id;
        for (let i = 0; i < 4; i++) row.insertCell();
        entries.set(id, row);
      }
      row.dataset.score = value;
-     row.cells[3].textContent = value || '—';
+     row.cells[3].textContent = value;
      if (video) {
        const link = document.createElement('a');
        link.href = '/videos/' + encodeURIComponent(video);
@@ -43,10 +45,8 @@
        link.textContent = '视频';
        row.cells[3].append(' ', link);
      }
-     if (team !== undefined) {
-       row.cells[1].textContent = team;
-       row.cells[2].textContent = members;
-     }
+     row.cells[1].textContent = team;
+     row.cells[2].textContent = members;
    }
    const sorted = [...entries].sort(([a, x], [b, y]) => score(x)-score(y) || a-b);
    let rank = 0, last;
@@ -54,7 +54,7 @@
      if (body.rows[i] !== tr) body.insertBefore(tr, body.rows[i]);
      if (tr.dataset.score !== last) rank = i+1;
      last = tr.dataset.score;
-     const n = last === '' ? '—' : String(rank);
+     const n = String(rank);
      if (tr.cells[0].textContent !== n) tr.cells[0].textContent = n;
    });
    document.querySelector('#race-empty').hidden = entries.size > 0;

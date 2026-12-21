@@ -54,9 +54,9 @@ func (a *App) User(r *http.Request) (*User, error) {
 		return nil, nil
 	}
 	var u User
-	err := a.DB.QueryRow(r.Context(), `SELECT id,name,qq,nickname,role,email,grade,student_id,class,phone,temp_until IS NOT NULL,
+	err := a.DB.QueryRow(r.Context(), `SELECT id,name,qq,role,email,grade,student_id,class,phone,temp_until IS NOT NULL,
  (SELECT jsonb_object_agg(d.permission,COALESCE(p.allowed,d.allowed)) FROM permission_defaults d LEFT JOIN user_permissions p ON p.permission=d.permission AND p.user_id=users.id)
- FROM users WHERE id=$1 AND NOT disabled AND (temp_until IS NULL OR temp_until>now())`, id).Scan(&u.ID, &u.Name, &u.QQ, &u.Nickname, &u.Role, &u.Email, &u.Grade, &u.StudentID, &u.Class, &u.Phone, &u.Temporary, &u.Grants)
+ FROM users WHERE id=$1 AND NOT disabled AND (temp_until IS NULL OR temp_until>now())`, id).Scan(&u.ID, &u.Name, &u.QQ, &u.Role, &u.Email, &u.Grade, &u.StudentID, &u.Class, &u.Phone, &u.Temporary, &u.Grants)
 	if err == pgx.ErrNoRows {
 		return nil, nil
 	}
@@ -162,6 +162,10 @@ func (a *App) Handler(features ...Register) http.Handler {
 		"can":      (*User).Can, "staff": a.Staff,
 		"forumEnabled": func() bool { return a.ForumEnabled },
 	}).ParseFS(files, "templates/*.html"))
+	var browserCheck bytes.Buffer
+	if err := a.templates.ExecuteTemplate(&browserCheck, "browser_check", nil); err != nil {
+		panic(err)
+	}
 	for _, mount := range features {
 		mount(a, mux)
 	}
@@ -220,6 +224,17 @@ func (a *App) Handler(features ...Register) http.Handler {
 		}
 		if r.URL.Path == "/healthz" {
 			w.WriteHeader(204)
+			return
+		}
+		// A compatibility hint, not a credential. Keep all authorization and
+		// upload limits independent of the browser's codec probe.
+		if c, err := r.Cookie("sc_codec"); err != nil || c.Value != "avc1" {
+			if r.Method == "POST" {
+				Fail(w, r, 403, "请刷新页面，重新检测浏览器的视频压缩能力")
+				return
+			}
+			h.Set("Content-Type", "text/html; charset=utf-8")
+			w.Write(browserCheck.Bytes())
 			return
 		}
 		if r.URL.Path == "/" {

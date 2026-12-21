@@ -34,8 +34,8 @@ func TestVideoLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	run(`INSERT INTO users (name,qq,nickname,email,grade,student_id,class,phone,password_hash)
- VALUES('名','12345','同学','name@example.org','25','12345','1班','13800000000','test');
+	run(`INSERT INTO users (name,qq,email,grade,student_id,class,phone,password_hash)
+ VALUES('名','12345','name@example.org','25','12345','1班','13800000000','test');
  INSERT INTO races(title,details,reg_start,reg_end,minimum,maximum,fields,board,self_submit,submit_start,submit_end,submit_limit)
  VALUES('测试','',now()-interval '1 day',now()+interval '1 day',1,3,'{}',true,true,now()-interval '1 hour',now()+interval '1 hour',2);
  INSERT INTO race_tracks(race_id,name,unit,ascending) VALUES(1,'主赛道','秒',true);
@@ -91,6 +91,10 @@ func TestVideoLifecycle(t *testing.T) {
 	}
 	begin(nil, 403)
 	begin(spectator, 403)
+	tooLarge := url.Values{"size": {strconv.Itoa(80<<20 + 1)}, "fingerprint": {strings.Repeat("b", 64)}}
+	r := httptest.NewRequest("POST", "/videos/1/begin", strings.NewReader(tooLarge.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request(member, r, 400)
 	a.VideoQuotaMiB = 1
 	begin(member, 507)
 	a.VideoQuotaMiB = 10240
