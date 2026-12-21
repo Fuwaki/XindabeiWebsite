@@ -1,57 +1,200 @@
 {{define "races"}}{{template "head" .}}
-<div class="spread">
-<h1>竞赛报名</h1>
-<div class="actions">
-{{if forumEnabled}}<a href="/tech">技术交流</a>{{end}}
-{{if or (not .User) (can .User "docs.read")}}<a class="btn" href="/docs"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>教程资料</a>{{end}}
-{{if can .User "race.manage"}}<a class="btn primary" href="/races/new">＋ 创建比赛</a>{{end}}
+<section class="poster-bleed poster-hero">
+  <div class="wrap poster-in">
+    <div class="poster-top spread">
+      <div class="poster-kicker">湖南科技大学信息学院 · 竞赛报名</div>
+      <div class="actions poster-actions">
+        {{if forumEnabled}}<a class="poster-ghost" href="/tech">技术交流</a>{{end}}
+        {{if or (not .User) (can .User "docs.read")}}<a class="poster-ghost" href="/docs">教程资料</a>{{end}}
+        {{if can .User "race.manage"}}<a class="poster-solid" href="/races/new">＋ 创建比赛</a>{{end}}
+      </div>
+    </div>
+
+    {{if .Data.Races}}
+    {{$hero := index .Data.Races 0}}
+    <div class="poster-grid">
+      <div class="poster-left">
+        <div class="poster-stamps row">
+          <span class="poster-stamp{{if $hero.Open}} is-live{{end}}">{{$hero.Status}}</span>
+          <span class="poster-meta-item">每队 {{$hero.Min}}{{if ne $hero.Min $hero.Max}}–{{$hero.Max}}{{end}} 人</span>
+          {{if $hero.SelfSubmit}}<span class="poster-meta-item">无裁判模式</span>{{end}}
+          {{if $hero.Xinda}}<span class="poster-meta-item">自动加减秒</span>{{end}}
+          {{if can $.User "race.manage"}}<a class="poster-edit" href="/races/{{$hero.ID}}/edit">比赛设置 ↗</a>{{end}}
+        </div>
+        <h1 class="poster-title">{{$hero.Title}}</h1>
+        <div class="poster-period mono-num">
+          {{if $hero.Pending}}开放时间待定{{else}}{{timefmt $hero.Start}} — {{timefmt $hero.End}}{{end}}
+        </div>
+        {{if $hero.Details}}
+          {{if $hero.Xinda}}<details class="poster-details"><summary>查看参赛流程与计分规则</summary><div class="poster-desc">{{$hero.Details}}</div></details>
+          {{else}}<p class="poster-desc">{{$hero.Details}}</p>{{end}}
+        {{end}}
+      </div>
+
+      <div class="poster-right">
+        <div class="poster-cd-label" id="hero-clock-label">{{if $hero.Pending}}开放时间{{else}}报名倒计时{{end}}</div>
+        {{if $hero.Pending}}
+        <div class="poster-cd-pending">待定</div>
+        {{else}}
+        <div class="clock-digits poster-cd" data-countdown-start="{{$hero.Start.Unix}}" data-countdown-end="{{$hero.End.Unix}}">
+          <div class="cd-unit"><span class="cd-num" data-cd="d">--</span><span class="cd-lbl">天</span></div>
+          <span class="cd-sep" aria-hidden="true">/</span>
+          <div class="cd-unit"><span class="cd-num" data-cd="h">--</span><span class="cd-lbl">时</span></div>
+          <span class="cd-sep" aria-hidden="true">/</span>
+          <div class="cd-unit"><span class="cd-num" data-cd="m">--</span><span class="cd-lbl">分</span></div>
+          <span class="cd-sep" aria-hidden="true">/</span>
+          <div class="cd-unit"><span class="cd-num cd-sec" data-cd="s">--</span><span class="cd-lbl">秒</span></div>
+        </div>
+        {{end}}
+      </div>
+    </div>
+    {{else}}
+    <div class="poster-empty">
+      <h1 class="poster-title">竞赛报名</h1>
+      <p class="poster-desc">当前暂无进行中的赛事</p>
+    </div>
+    {{end}}
+  </div>
+  {{if .Data.Races}}{{$hero := index .Data.Races 0}}{{if not $hero.Pending}}
+  <div class="window-bar poster-progress" data-window-start="{{$hero.Start.Unix}}" data-window-end="{{$hero.End.Unix}}">
+    <progress class="meter poster-meter" value="0" max="100" aria-label="报名时间进度"></progress>
+  </div>
+  {{end}}{{end}}
+</section>
+
+<div class="editorial-body">
+  <div class="editorial-main">
+    {{if .Data.Races}}
+    {{$hero := index .Data.Races 0}}
+    <section class="editorial-section">
+      <div class="editorial-head spread">
+        <h2>参赛赛道</h2>
+        <span class="small muted">共 {{len $hero.Tracks}} 项</span>
+      </div>
+      <div class="poster-tracks">
+      {{range $hero.Tracks}}
+      <article class="poster-track race-line" data-track="{{.Name}}">
+        <div class="pt-left">
+          <span class="pt-num" aria-hidden="true"></span>
+          <div class="pt-info">
+            <h3 class="pt-name">{{.Name}}</h3>
+            <span class="pt-rule small muted">{{.Unit}} · {{if .Asc}}越低越好{{else}}越高越好{{end}}</span>
+          </div>
+        </div>
+        <div class="pt-right">
+          <div class="pt-count" title="当前已报名队伍数">
+            <span class="pt-count-val mono-num">{{.Count}}</span>
+            <span class="pt-count-unit">队</span>
+          </div>
+          <div class="actions pt-actions">
+            {{$joined:=false}}{{$id:=.ID}}{{range $.Data.Mine}}{{if eq .TrackID $id}}{{$joined = true}}{{end}}{{end}}
+            {{if $joined}}<span class="tag">已报名</span>{{else if and $hero.Open (or (not $.User) (can $.User "race.signup"))}}<a class="btn primary" href="/tracks/{{.ID}}/signup">立即报名 →</a>{{end}}
+            {{if and $hero.Board (or (not $.User) (can $.User "race.board"))}}<a class="btn race-highlight" href="/tracks/{{.ID}}/board">实时排行榜</a>{{end}}
+            {{if can $.User "race.entries"}}<a class="track-admin-link" href="/tracks/{{.ID}}/entries">报名表</a>{{end}}
+            {{if can $.User "race.score"}}<a class="track-admin-link" href="/tracks/{{.ID}}/score">录成绩</a>{{end}}
+          </div>
+        </div>
+        {{if $hero.Xinda}}<details class="time-tool"><summary>{{.Name}}计分器</summary>
+        {{template "cup_timing" .Name}}</details>{{end}}
+      </article>
+      {{end}}
+      </div>
+    </section>
+
+    {{range $idx, $e := .Data.Races}}
+    {{if gt $idx 0}}
+    <section class="editorial-section archive-race">
+      <div class="editorial-head spread">
+        <div class="row">
+          <h2>{{.Title}}</h2>
+          <span class="{{if .Open}}badge status-live{{else}}status-pill{{end}}">{{.Status}}</span>
+        </div>
+        <div class="row small muted">
+          <span class="mono-num">{{if .Pending}}待定{{else}}{{timefmt .Start}} — {{timefmt .End}}{{end}}</span>
+          {{if can $.User "race.manage"}}<a class="edit-link" href="/races/{{.ID}}/edit">设置 ↗</a>{{end}}
+        </div>
+      </div>
+      {{if .Details}}
+        {{if .Xinda}}<details class="archive-desc"><summary>参赛流程与计分规则</summary><div class="race-text">{{.Details}}</div></details>
+        {{else}}<p class="race-text archive-desc">{{.Details}}</p>{{end}}
+      {{end}}
+      <div class="poster-tracks">
+      {{range .Tracks}}
+      <article class="poster-track race-line" data-track="{{.Name}}">
+        <div class="pt-left">
+          <span class="pt-num" aria-hidden="true"></span>
+          <div class="pt-info">
+            <h3 class="pt-name">{{.Name}}</h3>
+            <span class="pt-rule small muted">{{.Unit}} · {{if .Asc}}越低越好{{else}}越高越好{{end}}</span>
+          </div>
+        </div>
+        <div class="pt-right">
+          <div class="pt-count"><span class="pt-count-val mono-num">{{.Count}}</span><span class="pt-count-unit">队</span></div>
+          <div class="actions pt-actions">
+            {{$joined:=false}}{{$id:=.ID}}{{range $.Data.Mine}}{{if eq .TrackID $id}}{{$joined = true}}{{end}}{{end}}
+            {{if $joined}}<span class="tag">已报名</span>{{else if and $e.Open (or (not $.User) (can $.User "race.signup"))}}<a class="btn primary" href="/tracks/{{.ID}}/signup">立即报名 →</a>{{end}}
+            {{if and $e.Board (or (not $.User) (can $.User "race.board"))}}<a class="btn race-highlight" href="/tracks/{{.ID}}/board">实时排行榜</a>{{end}}
+            {{if can $.User "race.entries"}}<a class="track-admin-link" href="/tracks/{{.ID}}/entries">报名表</a>{{end}}
+            {{if can $.User "race.score"}}<a class="track-admin-link" href="/tracks/{{.ID}}/score">录成绩</a>{{end}}
+          </div>
+        </div>
+        {{if $e.Xinda}}<details class="time-tool"><summary>{{.Name}}计分器</summary>
+        {{template "cup_timing" .Name}}</details>{{end}}
+      </article>
+      {{end}}
+      </div>
+    </section>
+    {{end}}
+    {{end}}
+
+    {{if or .Data.Prev .Data.Next}}
+    <div class="pagination editorial-pager">{{if .Data.Prev}}<a class="btn" href="/races?p={{.Data.Prev}}">上一页</a>{{end}} {{if .Data.Next}}<a class="btn" href="/races?p={{.Data.Next}}">下一页</a>{{end}}</div>
+    {{end}}
+    {{end}}
+  </div>
+
+  <aside class="editorial-side stack">
+    {{if .Data.Mine}}
+    <section class="editorial-section">
+      <div class="editorial-head spread">
+        <h2>我的报名</h2>
+        <span class="small muted">{{len .Data.Mine}} 项</span>
+      </div>
+      <div class="stack mine-list">
+        {{range .Data.Mine}}
+        <div class="mine-item stack">
+          <div class="spread"><strong>{{.Team}}</strong>{{if .Captain}}<span class="badge">队长</span>{{end}}</div>
+          <div class="muted small">{{.Title}} · {{.Track}}</div>
+          <div class="actions">
+            {{if and .SelfSubmit (can $.User "race.submit")}}<a class="btn primary" href="/tracks/{{.TrackID}}/submit">成绩提交</a>{{end}}
+            {{if and .Board (can $.User "race.board")}}<a class="btn race-highlight" href="/tracks/{{.TrackID}}/board">实时排行榜</a>{{end}}
+          </div>
+        </div>
+        {{end}}
+      </div>
+    </section>
+    {{end}}
+
+    {{if or (not .User) (can .User "docs.read")}}
+    <section class="editorial-section">
+      <div class="editorial-head spread">
+        <h2>通知公告</h2>
+        <a class="small" href="/docs?view=announcements">全部 ›</a>
+      </div>
+      <div class="notice-list">
+        {{range .Data.Notices}}
+        <a class="bulletin-row" href="/docs/p/{{.ID}}"><span>{{.Title}}</span><time class="small mono-num" title="{{timefmt .Created}}">{{datefmt .Created}}</time></a>
+        {{else}}
+        <div class="editorial-empty muted small">暂无通知公告</div>
+        {{end}}
+        {{if and .User (or (eq .User.Role "root") (eq .User.Role "admin")) (can .User "docs.post")}}<a class="bulletin-add" href="/docs/new?announcement=1">＋ 发布公告</a>{{end}}
+      </div>
+    </section>
+    {{end}}
+  </aside>
 </div>
-</div>
-<div class="race-layout">
-{{if or (not .User) (can .User "docs.read")}}
-<aside class="panel bulletin"><div class="spread">
-<h2><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 9h5l12-5v15L8 14H3zM8 9v5l2 6H6l-2-6m18-5v5"/></svg>通知公告</h2>
-<a href="/docs?view=announcements">全部 ›</a>
-</div>
-{{range .Data.Notices}}
-<a class="bulletin-row" href="/docs/p/{{.ID}}"><span>{{.Title}}</span><time class="small" title="{{timefmt .Created}}">{{datefmt .Created}}</time></a>
-{{else}}<div class="muted small">暂无公告</div>{{end}}
-{{if and .User (or (eq .User.Role "root") (eq .User.Role "admin")) (can .User "docs.post")}}<a class="bulletin-add" href="/docs/new?announcement=1">＋ 发布公告</a>{{end}}
-</aside>
-{{end}}
-<div class="stack race-list">
-{{if .Data.Mine}}
-<section class="panel stack"><h2>我的报名</h2>
-{{range .Data.Mine}}<div class="spread race-line">
-<div><strong>{{.Team}}</strong> {{if .Captain}}<span class="badge">队长</span>{{end}}<div class="muted small">{{.Title}} · {{.Track}}</div></div>
-<div class="actions">
-{{if and .Board (can $.User "race.board")}}<a class="btn race-highlight" href="/tracks/{{.TrackID}}/board">实时排行榜</a>{{end}}
-{{if and .SelfSubmit (can $.User "race.submit")}}<a class="btn primary" href="/tracks/{{.TrackID}}/submit">成绩提交</a>{{end}}
-</div></div>
-{{end}}<small class="muted">如需退出，请联系报名管理员。</small></section>{{end}}
-{{range $e:=.Data.Races}}
-<section class="panel stack race-card">
-<div class="spread"><div class="row"><h2>{{.Title}}</h2><span class="{{if .Open}}badge{{else}}small{{end}}">{{.Status}}</span></div>
-{{if can $.User "race.manage"}}<a href="/races/{{.ID}}/edit">比赛设置</a>{{end}}</div>
-<div class="small muted race-info">{{if .Pending}}<span>报名及成绩提交时间待定</span>{{else}}<span>报名 {{timefmt .Start}} 至 {{timefmt .End}}</span>{{end}}{{if .Xinda}}<span>自动加减秒 · 取最快有效成绩</span>{{end}} <span class="race-size">每队 {{.Min}}{{if ne .Min .Max}}–{{.Max}}{{end}} 人</span>{{if .SelfSubmit}}<span class="race-size">无裁判模式</span>{{end}}</div>
-{{if .Details}}{{if .Xinda}}<details><summary>参赛流程与计分规则</summary><div class="race-text">{{.Details}}</div></details>{{else}}<div class="race-text">{{.Details}}</div>{{end}}{{end}}
-{{range .Tracks}}<div class="spread race-line">
-<div class="track-title"><strong>{{.Name}}</strong> <span class="muted small">{{.Count}} 队 · {{.Unit}} · {{if .Asc}}越低越好{{else}}越高越好{{end}}</span></div>
-<div class="actions">
-{{if can $.User "race.entries"}}<a href="/tracks/{{.ID}}/entries">报名表</a>{{end}}
-{{if can $.User "race.score"}}<a href="/tracks/{{.ID}}/score">录成绩</a>{{end}}
-{{if and $e.Board (or (not $.User) (can $.User "race.board"))}}<a class="btn race-highlight" href="/tracks/{{.ID}}/board">实时排行榜</a>{{end}}
-{{$joined:=false}}{{$id:=.ID}}{{range $.Data.Mine}}{{if eq .TrackID $id}}{{$joined = true}}{{end}}{{end}}
-{{if $joined}}<span class="tag">已报名</span>{{else if and $e.Open (or (not $.User) (can $.User "race.signup"))}}<a class="btn primary" href="/tracks/{{.ID}}/signup">立即报名</a>{{end}}
-</div>
-{{if $e.Xinda}}<details class="time-tool"><summary>{{.Name}}计分器</summary>
-<p class="small muted">仅在当前页面计算，不提交成绩。</p>
-{{template "cup_timing" .Name}}</details>{{end}}
-</div>{{end}}</section>
-{{else}}<div class="panel empty">暂无比赛</div>{{end}}
-<div class="pagination">{{if .Data.Prev}}<a href="/races?p={{.Data.Prev}}">上一页</a>{{end}} {{if .Data.Next}}<a href="/races?p={{.Data.Next}}">下一页</a>{{end}}</div>
-</div></div><script defer src="{{asset "timing.js"}}"></script>{{template "foot" .}}{{end}}
+<script defer src="{{asset "timing.js"}}"></script>{{template "foot" .}}{{end}}
 
 {{define "race_title"}}<div class="spread">
-<div><a class="small" href="/races">竞赛报名</a><h1>{{.Data.Race.Title}} · {{.Data.Track.Name}}</h1></div>
+<div class="board-title"><a class="small back-link" href="/races">‹ 返回竞赛报名</a><h1>{{.Data.Race.Title}} · {{.Data.Track.Name}}</h1></div>
 </div>{{end}}

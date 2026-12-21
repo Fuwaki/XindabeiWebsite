@@ -19,6 +19,39 @@ function feedback(message){
  document.getElementById('feedback-text').textContent=message;
  if(!dialog.open)dialog.showModal();
 }
+const pad2=n=>String(Math.max(0,Math.floor(n))).padStart(2,'0');
+const cstFmt=(()=>{try{return new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'})}catch{return null}})();
+function syncTelemetry(){
+ const clock=document.getElementById('sys-clock');
+ if(clock&&cstFmt)clock.textContent=cstFmt.format(new Date());
+ const now=Date.now()/1000;
+ document.querySelectorAll('.window-bar[data-window-start]').forEach(bar=>{
+  const s=Number(bar.dataset.windowStart), e=Number(bar.dataset.windowEnd);
+  const meter=bar.querySelector('progress');
+  if(!meter||!s||!e||e<=s)return;
+  if(now<s)meter.value=0;
+  else if(now>=e)meter.value=100;
+  else meter.value=Math.min(100,Math.max(2,Math.round(((now-s)/(e-s))*100)));
+ });
+ document.querySelectorAll('.clock-digits[data-countdown-start]').forEach(box=>{
+  const s=Number(box.dataset.countdownStart), e=Number(box.dataset.countdownEnd);
+  const lbl=document.getElementById('hero-clock-label');
+  let diff=0;
+  if(now<s){
+   diff=s-now;
+   if(lbl)lbl.textContent='距报名开始';
+  }else if(now<e){
+   diff=e-now;
+   if(lbl)lbl.textContent='报名倒计时';
+  }else{
+   diff=0;
+   if(lbl)lbl.textContent='报名已截止';
+  }
+  const d=Math.floor(diff/86400), h=Math.floor((diff%86400)/3600), m=Math.floor((diff%3600)/60), sec=Math.floor(diff%60);
+  const set=(k,v)=>{const el=box.querySelector('[data-cd="'+k+'"]');if(el)el.textContent=v};
+  set('d',pad2(d));set('h',pad2(h));set('m',pad2(m));set('s',pad2(sec));
+ });
+}
 document.addEventListener('submit',async e=>{
  const form=e.target;
  if(e.defaultPrevented || form.method==='dialog')return;
@@ -64,12 +97,15 @@ document.addEventListener('submit',async e=>{
   // Successful multi-step forms return the next step as server-rendered HTML.
   for(const tag of ['header','main'])document.querySelector(tag).replaceWith(page.querySelector(tag));
   document.title=page.title;
+  syncTelemetry();
  }catch{feedback('连接中断，请确认提交结果后再试')}
  finally{delete form.dataset.pending;btn.removeAttribute('aria-busy')}
 });
 window.addEventListener('pageshow',()=>document.querySelectorAll('[aria-busy]').forEach(el=>el.removeAttribute('aria-busy')));
 
 document.addEventListener('DOMContentLoaded',()=>{
+ syncTelemetry();
+ setInterval(syncTelemetry,1000);
  const alertText=document.getElementById('feedback-text').textContent;
  if(alertText)feedback(alertText);
  const repeat=document.querySelector('input[name=confirm]');

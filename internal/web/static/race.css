@@ -1,56 +1,533 @@
-.race-line .time-tool{flex:1 0 100%;min-width:0}
-.time-tool summary{color:var(--accent);font-weight:600;cursor:pointer}
-.time-tool .timing{margin-top:8px;max-width:650px}
-.timing{min-width:0;margin:0;padding:16px;border:1px solid var(--line);border-radius:14px}
-.timing legend{font-weight:700;padding:0 6px}
-.timing [hidden]{display:none!important}
-.timing .row{min-height:36px;cursor:pointer}
-.timing b{color:var(--accent);margin-left:auto;white-space:nowrap}
-.timing-sum{padding:14px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px;background:var(--pill);color:var(--accent);border-radius:10px;font-variant-numeric:tabular-nums}
-.timing-sum output{font-weight:700;font-size:1.25em}
-.timing-sum small{grid-column:1/-1;overflow-wrap:anywhere}
-.race-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:10px;align-items:end}
-.race-grid>*{min-width:0}
-.race-line{border-top:1px solid color-mix(in srgb,currentColor 14%,transparent);padding-top:12px}
-.race-size{display:inline-block}.race-text{white-space:pre-wrap;overflow-wrap:anywhere}
-input.race-score{width:9em}
-a.btn.race-highlight{color:#a7440b;background:#fff3e9;border-color:#f7c59c}
-a.btn.race-highlight:hover{background:#ffe8d4}
-[data-theme=dark] a.btn.race-highlight{background:#402a19;color:#ffc18e;border-color:#71441d}
-#race-board td:last-child,#race-board td:first-child{font-weight:700;font-variant-numeric:tabular-nums}
-#race-board td:last-child,#race-board th:last-child{text-align:right}
-#race-board th{white-space:nowrap}
-#race-board td{overflow-wrap:anywhere}
-#race-empty[hidden],#tracks [hidden]{display:none}
+/* FULL-BLEED CHINESE MODERNIST POSTER CURTAIN */
+.poster-bleed {
+  position: relative;
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+  background: var(--poster-bg);
+  color: var(--poster-ink);
+}
 
-.race-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,30%);align-items:start;gap:16px}
-.race-list{grid-column:1;grid-row:1;min-width:0}
-.race-list:only-child{grid-column:1/-1}
-.bulletin{grid-column:2;min-width:0;font-size:14px;padding-block:15px}
-.bulletin h2{display:flex;align-items:center;gap:8px;font-size:16px}
-.bulletin h2 svg{color:var(--accent)}
-.bulletin>.spread{margin-bottom:10px}
-.bulletin-row{display:flex;align-items:baseline;justify-content:space-between;gap:14px;border-top:1px solid var(--line);padding:10px 0;color:var(--ink)}
-.bulletin-row:hover{color:var(--accent)}
-.bulletin time{white-space:nowrap;font-variant-numeric:tabular-nums}
-.bulletin-add{display:block;margin-top:8px}
-.race-info{display:flex;gap:4px 14px;flex-wrap:wrap;margin-top:-6px}
-.race-size{white-space:nowrap}
-.race-card .track-title{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap}
-.race-card .actions{font-size:14px}
-.race-card .race-text{font-size:14px}
-.race-list>.pagination:empty{display:none}
-[data-video] progress{width:100%;accent-color:var(--btn)}
-[data-video] input{width:100%;font-size:14px}
-#race-board td:last-child{white-space:nowrap}
-@media(max-width:850px){
-.race-layout{display:flex;flex-direction:column;align-items:stretch;gap:12px}
-.bulletin{padding-block:12px}
-.bulletin-row{padding:7px 0}
-.bulletin-row:nth-of-type(n+4){display:none}
-.bulletin h2{font-size:15px}
-.race-card .actions{gap:8px}
-.race-card .race-line{gap:8px}
-.race-card .race-line .btn{padding-inline:11px}
-.race-card h2{font-size:16px}
+.poster-in {
+  position: relative;
+  padding-top: 32px;
+  padding-bottom: 52px;
+  display: flex;
+  flex-direction: column;
+  gap: 34px;
+}
+.poster-compact .poster-in {
+  padding-top: 28px;
+  padding-bottom: 40px;
+  gap: 20px;
+}
+
+.poster-top { gap: 12px }
+.poster-kicker {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--poster-muted);
+}
+.poster-back {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--poster-muted);
+}
+.poster-back:hover { color: var(--poster-ink); text-decoration: none }
+
+.poster-ghost, .poster-solid {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 16px;
+  font-size: 13.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  border: 1px solid var(--poster-line);
+  color: var(--poster-ink);
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.poster-ghost:hover {
+  border-color: var(--poster-ink);
+  background: rgba(255, 255, 255, 0.1);
+  text-decoration: none;
+}
+.poster-solid {
+  background: var(--poster-ink);
+  color: var(--poster-bg);
+  border-color: var(--poster-ink);
+}
+.poster-solid:hover { opacity: 0.88; text-decoration: none }
+
+/* Asymmetric Poster Grid: Giant Left Display Title + Right Sculptural Countdown */
+.poster-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(280px, 1fr);
+  align-items: end;
+  gap: 36px 56px;
+}
+.poster-left {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.poster-stamps { gap: 10px 14px }
+
+/* Iconic Chinese Poster Red/Black Seal Stamp */
+.poster-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 12px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  background: var(--poster-stamp-bg);
+  color: var(--poster-stamp-ink);
+}
+.poster-stamp.is-live::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: stamp-blink 1.8s ease-in-out infinite;
+}
+@keyframes stamp-blink {
+  0%, 100% { opacity: 1 }
+  50% { opacity: 0.3 }
+}
+
+.poster-meta-item {
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--poster-muted);
+}
+.poster-meta-item::before {
+  content: "·";
+  margin-right: 10px;
+  opacity: 0.45;
+}
+.poster-edit {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--poster-ink);
+  margin-left: auto;
+  opacity: 0.82;
+}
+.poster-edit:hover { opacity: 1 }
+
+.poster-title {
+  font-size: clamp(2.6rem, 6vw, 4.8rem);
+  line-height: 1.04;
+  font-weight: 900;
+  letter-spacing: -0.045em;
+  color: var(--poster-ink);
+}
+.poster-compact .poster-title {
+  font-size: clamp(2.2rem, 4.6vw, 3.4rem);
+}
+
+.poster-period {
+  font-size: 14px;
+  color: var(--poster-muted);
+  letter-spacing: 0.02em;
+}
+.poster-desc {
+  font-size: 14.5px;
+  color: var(--poster-muted);
+  white-space: pre-wrap;
+  max-width: 56ch;
+}
+.poster-details summary {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--poster-ink);
+}
+.poster-details .poster-desc { margin-top: 10px }
+
+/* Right Sculptural Poster Countdown (open typographic block, zero box clutter) */
+.poster-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+  padding-top: 18px;
+  border-top: 1px solid var(--poster-line);
+}
+.poster-cd-label {
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  color: var(--poster-muted);
+}
+.poster-cd {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.cd-unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.cd-num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(2.1rem, 4vw, 3.4rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--poster-ink);
+}
+.cd-sep {
+  font-family: var(--mono);
+  font-size: clamp(1.4rem, 2.4vw, 2.2rem);
+  font-weight: 300;
+  color: var(--poster-muted);
+  opacity: 0.5;
+  transform: translateY(-6px);
+}
+.cd-lbl {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--poster-muted);
+}
+.poster-cd-pending {
+  font-size: 2.6rem;
+  font-weight: 850;
+  color: var(--poster-ink);
+}
+
+/* Full-bleed progress horizon along bottom edge of poster */
+.poster-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+progress.poster-meter {
+  height: 4px;
+  background: var(--poster-meter-bg);
+}
+progress.poster-meter::-webkit-progress-bar { background: var(--poster-meter-bg) }
+progress.poster-meter::-webkit-progress-value { background: var(--poster-meter-fill) }
+progress.poster-meter::-moz-progress-bar { background: var(--poster-meter-fill) }
+
+/* Leaderboard Poster Right Metrics */
+.board-hero-metrics {
+  flex-direction: row;
+  justify-content: flex-end;
+  gap: 40px;
+  width: 100%;
+}
+.bhm-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.bhm-val {
+  font-size: clamp(2rem, 4vw, 3.2rem);
+  font-weight: 850;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--poster-ink);
+}
+.bhm-val small { font-size: 0.45em; font-weight: 650; color: var(--poster-muted) }
+
+/* EDITORIAL PROGRAM SHEET BELOW THE POSTER */
+.editorial-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start;
+  gap: 56px;
+  padding-top: 44px;
+}
+.editorial-board {
+  padding-top: 40px;
+}
+.editorial-main, .editorial-side { min-width: 0 }
+
+.editorial-section {
+  display: flex;
+  flex-direction: column;
+}
+.editorial-head {
+  padding-bottom: 14px;
+  border-bottom: 2px solid var(--rule);
+}
+.editorial-head h2 {
+  font-size: 1.25rem;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+}
+.archive-race { margin-top: 52px }
+.archive-desc { margin-top: 14px }
+.editorial-pager { margin-top: 32px }
+
+/* Poster Track Bands (Editorial Program Rows — Zero Nested Boxes) */
+.poster-tracks { counter-reset: track }
+.poster-track {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px 28px;
+  padding: 28px 0;
+  border-bottom: 1px solid var(--line);
+  counter-increment: track;
+  transition: padding-left 0.18s ease;
+}
+.poster-track:hover { padding-left: 8px }
+
+.pt-left {
+  display: flex;
+  align-items: baseline;
+  gap: 24px;
+  min-width: 0;
+}
+.pt-num::before {
+  content: counter(track, decimal-leading-zero);
+  font-family: var(--mono);
+  font-size: clamp(2rem, 3.6vw, 3rem);
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--muted);
+  transition: color 0.16s ease;
+}
+.poster-track:hover .pt-num::before { color: var(--accent) }
+
+.pt-info { display: flex; flex-direction: column; gap: 4px; min-width: 0 }
+.pt-name {
+  font-size: clamp(1.3rem, 2.2vw, 1.65rem);
+  font-weight: 850;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+.pt-name a { color: var(--ink) }
+.pt-name a:hover { color: var(--accent); text-decoration: none }
+
+.pt-right {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.pt-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  line-height: 1;
+}
+.pt-count-val {
+  font-size: clamp(1.9rem, 3vw, 2.5rem);
+  font-weight: 850;
+  letter-spacing: -0.04em;
+  color: var(--ink);
+}
+.pt-count-unit {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.pt-actions { gap: 10px }
+.track-admin-link { font-size: 13px; font-weight: 600; color: var(--muted); padding: 4px 6px }
+.track-admin-link:hover { color: var(--accent) }
+
+a.btn.race-highlight {
+  border-color: var(--ink);
+  color: var(--ink);
+  background: transparent;
+}
+a.btn.race-highlight:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.status-live { background: var(--pill); color: var(--accent); border-color: var(--pill-line) }
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  padding: 2px 8px;
+}
+
+/* Right Editorial Column: My Entries & Press Notices */
+.mine-list { padding-top: 16px }
+.mine-item {
+  gap: 8px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.mine-item .actions .btn { flex: 1 1 auto; min-height: 34px; font-size: 13px; padding: 6px 12px }
+
+.notice-list { display: flex; flex-direction: column }
+.bulletin-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 550;
+  transition: color 0.14s ease, padding-left 0.14s ease;
+}
+.bulletin-row:hover { color: var(--accent); text-decoration: none; padding-left: 6px }
+.bulletin-row time { color: var(--muted); white-space: nowrap }
+.editorial-empty { padding: 28px 0; border-bottom: 1px solid var(--line) }
+.bulletin-add { display: inline-block; margin-top: 14px; font-size: 14px; font-weight: 700 }
+
+/* Editorial Podium Strip (Leaderboard Top 3) */
+.podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px;
+  margin-bottom: 16px;
+}
+.podium-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px 0 24px;
+  border-top: 4px solid var(--rule);
+  border-bottom: 1px solid var(--line);
+}
+.podium-p1 { border-top-color: var(--accent) }
+.podium-pos {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.podium-p1 .podium-pos { color: var(--accent) }
+.podium-video { font-size: 13px; font-weight: 650 }
+.podium-score {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(2rem, 3.4vw, 2.9rem);
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  color: var(--ink);
+}
+.podium-unit { font-size: 14px; font-weight: 650; color: var(--muted); margin-left: 6px }
+.podium-team { font-size: 1.15rem; font-weight: 800 }
+.podium-members { overflow-wrap: anywhere }
+
+/* Classification Table */
+#race-board td:first-child,
+#race-board td:last-child {
+  font-family: var(--mono);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+#race-board td:first-child { width: 4.5rem; font-size: 16px; color: var(--muted) }
+#race-board tbody tr:nth-child(1) td:first-child { color: var(--accent) }
+#race-board td:last-child,
+#race-board th:last-child { text-align: right; white-space: nowrap }
+#race-board td:last-child { font-size: 17px; color: var(--ink) }
+#race-board td:last-child a {
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  margin-left: 10px;
+}
+#race-board th { white-space: nowrap }
+#race-board td { overflow-wrap: anywhere }
+#race-empty[hidden], #tracks [hidden] { display: none }
+
+@keyframes row-flash {
+  0% { background: var(--pill) }
+  100% { background: transparent }
+}
+.row-flash { animation: row-flash 1.4s ease-out }
+
+/* Submission Form & History */
+.submit-form { padding-top: 22px }
+.history-row { padding: 14px 0; border-bottom: 1px solid var(--line) }
+.history-meta { gap: 3px }
+
+/* Timing calculator */
+.race-line { border-top: 1px solid var(--line); padding-top: 14px }
+.poster-track.race-line { border-top: 0; padding-top: 28px }
+.race-line .time-tool { flex: 1 0 100%; min-width: 0; margin-top: 4px }
+.time-tool summary { color: var(--accent); font-weight: 700; font-size: 14px; cursor: pointer }
+.time-tool .timing { margin-top: 14px; max-width: 680px }
+
+.timing {
+  min-width: 0;
+  margin: 0;
+  padding: 20px 22px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+}
+.timing legend { font-weight: 800; font-size: 14px; padding: 0 8px; color: var(--ink) }
+.timing [hidden] { display: none !important }
+.timing .row { min-height: 36px; cursor: pointer; padding: 4px 6px }
+.timing .row:hover { background: var(--hover) }
+.timing b { font-family: var(--mono); font-size: 13.5px; color: var(--accent); margin-left: auto; white-space: nowrap }
+
+.timing-sum {
+  padding: 16px 18px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 4px 12px;
+  background: var(--slot);
+  border-left: 4px solid var(--accent);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.timing-sum span { font-size: 13px; font-weight: 700; color: var(--muted) }
+.timing-sum output {
+  font-family: var(--mono);
+  font-weight: 900;
+  font-size: 1.75rem;
+  letter-spacing: -0.03em;
+  color: var(--accent);
+}
+.timing-sum small { grid-column: 1 / -1; overflow-wrap: anywhere; color: var(--muted) }
+
+.race-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.race-grid > * { min-width: 0 }
+.race-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; color: var(--muted) }
+input.race-score { width: 9.5em; font-family: var(--mono); font-variant-numeric: tabular-nums }
+[data-video] progress { width: 100%; accent-color: var(--accent) }
+[data-video] input { width: 100%; font-size: 14px }
+
+@media (max-width: 960px) {
+  .poster-grid { grid-template-columns: 1fr; gap: 28px }
+  .poster-right { align-items: flex-start }
+  .board-hero-metrics { justify-content: flex-start }
+  .bhm-item { align-items: flex-start }
+  .editorial-body { grid-template-columns: 1fr; gap: 40px; padding-top: 32px }
+  .podium { grid-template-columns: 1fr; gap: 16px }
+}
+
+@media (max-width: 640px) {
+  .poster-in { padding-top: 22px; padding-bottom: 36px; gap: 22px }
+  .poster-track { padding: 20px 0 }
+  .poster-track:hover { padding-left: 0 }
+  .pt-left { gap: 14px }
+  .pt-right { width: 100%; margin-left: 0; justify-content: space-between; gap: 12px }
+  .bulletin-row:nth-of-type(n+4) { display: none }
 }

@@ -19,9 +19,84 @@
  if (!board) return;
  const status = document.querySelector('#live');
  const body = board.tBodies[0];
+ const podium = document.querySelector('#podium');
+ const kpiCount = document.querySelector('#kpi-count');
+ const kpiBest = document.querySelector('#kpi-best');
+ const unit = board.dataset.unit || '';
  const entries = new Map(Array.from(body.rows, tr => [Number(tr.dataset.id), tr]));
  const sign = board.dataset.asc === 'true' ? 1 : -1;
  const score = tr => sign * Number(tr.dataset.score);
+
+ function syncPodium() {
+   const rows = Array.from(body.rows);
+   if (kpiCount) kpiCount.textContent = String(rows.length);
+   if (kpiBest) {
+     kpiBest.textContent = '';
+     if (rows.length > 0) {
+       kpiBest.append(rows[0].dataset.score || '');
+       if (unit) {
+         const u = document.createElement('small');
+         u.textContent = ' ' + unit;
+         kpiBest.append(u);
+       }
+     } else {
+       kpiBest.textContent = '—';
+     }
+   }
+   if (!podium) return;
+   podium.textContent = '';
+   if (rows.length === 0) {
+     podium.hidden = true;
+     return;
+   }
+   podium.hidden = false;
+   rows.slice(0, 3).forEach((tr, idx) => {
+     const card = document.createElement('article');
+     card.className = 'podium-card podium-p' + (idx + 1);
+
+     const head = document.createElement('div');
+     head.className = 'spread';
+     const pos = document.createElement('span');
+     pos.className = 'podium-pos';
+     pos.textContent = '#' + (tr.cells[0]?.textContent || (idx + 1));
+     head.append(pos);
+     const videoLink = tr.cells[3]?.querySelector('a');
+     if (videoLink) {
+       const a = document.createElement('a');
+       a.className = 'podium-video';
+       a.href = videoLink.getAttribute('href');
+       a.target = '_blank';
+       a.rel = 'noopener';
+       a.textContent = '上榜视频 ↗';
+       head.append(a);
+     }
+     card.append(head);
+
+     const scoreEl = document.createElement('div');
+     scoreEl.className = 'podium-score';
+     scoreEl.append(tr.dataset.score || '');
+     if (unit) {
+       const u = document.createElement('span');
+       u.className = 'podium-unit';
+       u.textContent = unit;
+       scoreEl.append(u);
+     }
+     card.append(scoreEl);
+
+     const team = document.createElement('div');
+     team.className = 'podium-team';
+     team.textContent = tr.cells[1]?.textContent || '';
+     card.append(team);
+
+     const members = document.createElement('div');
+     members.className = 'podium-members small muted';
+     members.textContent = tr.cells[2]?.textContent || '';
+     card.append(members);
+
+     podium.append(card);
+   });
+ }
+
  function update([id, value, video, team, members]) {
    let row = entries.get(id);
    if (value === undefined) {
@@ -47,6 +122,9 @@
      }
      row.cells[1].textContent = team;
      row.cells[2].textContent = members;
+     row.classList.remove('row-flash');
+     void row.offsetWidth;
+     row.classList.add('row-flash');
    }
    const sorted = [...entries].sort(([a, x], [b, y]) => score(x)-score(y) || a-b);
    let rank = 0, last;
@@ -58,7 +136,10 @@
      if (tr.cells[0].textContent !== n) tr.cells[0].textContent = n;
    });
    document.querySelector('#race-empty').hidden = entries.size > 0;
+   syncPodium();
  }
+
+ syncPodium();
  let stream;
  function connect() {
    stream = new EventSource('/tracks/'+board.dataset.id+'/events?v='+board.dataset.version);
