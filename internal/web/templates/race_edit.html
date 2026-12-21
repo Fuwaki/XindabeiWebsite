@@ -3,22 +3,24 @@
 {{template "csrf" .}}
 <div class="spread"><h1>{{if .Data.ID}}比赛设置{{else}}创建比赛{{end}}</h1><a href="/races">返回竞赛报名</a></div>
 {{with .Data}}
+{{if .Xinda}}<div class="panel small">第十二届信达杯自动计分 · 各组取加减秒后最快有效成绩。{{if .Pending}}当前待开放。请填写完整的报名时段、交视频时段及次数，保存后按所填时间开放。{{end}}</div>{{end}}
 <label>比赛名称<input required name="title" maxlength="80" value="{{.Title}}" placeholder="例如 信达杯校内智能车大赛"></label>
 <label>比赛说明<textarea name="details" maxlength="2000" rows="4" placeholder="比赛时间、地点、规则与联系方式">{{.Details}}</textarea></label>
 <div class="race-grid">
-<label>报名开始（北京时间）<input type="datetime-local" name="start" value="{{.Begin}}" required></label>
-<label>报名截止（北京时间）<input type="datetime-local" name="end" value="{{.Finish}}" required></label></div>
-<label class="row"><input type="checkbox" name="board" {{if .Board}}checked{{end}}>开放实时排行榜</label>
-<label class="row"><input type="checkbox" name="self_submit" {{if .SelfSubmit}}checked{{end}}>无裁判模式 · 队员凭现场视频提交成绩</label>
+<label>报名开始（北京时间）<input type="datetime-local" name="start" value="{{if not .Pending}}{{.Begin}}{{end}}" required></label>
+<label>报名截止（北京时间）<input type="datetime-local" name="end" value="{{if not .Pending}}{{.Finish}}{{end}}" required></label></div>
+<label class="row"><input type="checkbox" name="board" {{if or .Board .Pending}}checked{{end}}>开放实时排行榜</label>
+<label class="row"><input type="checkbox" name="self_submit" {{if or .SelfSubmit .Pending}}checked{{end}}>无裁判模式 · 队员凭现场视频提交成绩</label>
 <div class="race-grid">
-<label>提交开始（北京时间）<input type="datetime-local" name="submit_start" value="{{.SubmitBegin}}"></label>
-<label>提交截止（北京时间）<input type="datetime-local" name="submit_end" value="{{.SubmitFinish}}"></label>
-<label>每队每赛道提交次数<input type="number" min="1" max="20" name="submit_limit" value="{{.SubmitLimit}}"></label>
+<label>提交开始（北京时间）<input type="datetime-local" name="submit_start" value="{{if not .Pending}}{{.SubmitBegin}}{{end}}"></label>
+<label>提交截止（北京时间）<input type="datetime-local" name="submit_end" value="{{if not .Pending}}{{.SubmitFinish}}{{end}}"></label>
+<label>每队每赛道提交次数<input type="number" min="1" max="20" name="submit_limit" value="{{if not .Pending}}{{.SubmitLimit}}{{end}}"></label>
 </div>
 {{if .ID}}
 <div>每队 {{.Min}}–{{.Max}} 人 · 姓名、QQ{{if .Fields}}、{{.Extras}}{{end}}</div>
 {{range .Tracks}}<div>{{.Name}} · {{.Unit}} · {{if .Asc}}越低越好{{else}}越高越好{{end}}</div>{{end}}
 {{else}}
+<label class="row"><input type="checkbox" name="xinda">第十二届信达杯自动计分（秒，越低越好，取最快有效成绩）</label>
 <div class="race-grid">
 <label>最少队员数<input name="min" type="number" min="1" max="30" value="1" required></label>
 <label>最多队员数<input name="max" type="number" min="1" max="30" value="3" required></label></div>

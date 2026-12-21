@@ -98,9 +98,9 @@ type raceRow struct {
 	Value                       float64
 }
 
-const raceRowsSQL = `SELECT g.id,g.name,string_agg(u.name,'、' ORDER BY m.position),coalesce(trim_scale(g.score)::text,''),coalesce(g.score,0)::float8,
- coalesce((SELECT video_id FROM race_submissions WHERE id=g.current_submission),'')
- FROM race_teams g JOIN race_members m ON m.team_id=g.id JOIN users u ON u.id=m.user_id
+const raceRowsSQL = `SELECT g.id,g.name,CASE WHEN bool_or(r.xinda) THEN count(*)::text||' 人' ELSE string_agg(u.name,'、' ORDER BY m.position) END,coalesce(trim_scale(g.score)::text,''),coalesce(g.score,0)::float8,
+ coalesce(max(x.video_id) FILTER (WHERE x.valid AND (NOT r.xinda OR (x.consent AND x.published))),'')
+ FROM race_teams g JOIN race_tracks rt ON rt.id=g.track_id JOIN races r ON r.id=rt.race_id LEFT JOIN race_submissions x ON x.id=g.current_submission JOIN race_members m ON m.team_id=g.id JOIN users u ON u.id=m.user_id
  WHERE g.track_id=$1 `
 
 func raceDelta(ctx context.Context, tx pgx.Tx, t raceTrack, id int64, scoreOnly bool) (raceEvent, error) {

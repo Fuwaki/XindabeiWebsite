@@ -1,0 +1,15 @@
+{{define "cup_timing"}}
+<fieldset class="timing stack" data-timing>
+<legend>两圈计时 · {{.}}</legend>
+<label>原始用时（秒）<input name="raw_seconds" type="number" inputmode="decimal" placeholder="填写计时器读数，不要预先加减秒" min="0.001" max="999999999.999" step="0.001" required></label>
+<small class="muted">只提交有效的两圈成绩。单次发车无效时请重新发车。</small>
+{{if eq . "光电组"}}<label class="row"><input type="checkbox" name="own_driver" data-delta="-5">使用符合自制要求的电机驱动 <b>−5 秒</b></label>{{end}}
+<label class="row"><input type="checkbox" name="parking_fault" data-delta="20">未自主停车或手动停车 <b>+20 秒</b></label>
+<label class="row"><input type="checkbox" name="missed" data-delta="30" data-count="missed_loops">漏过环岛 <b>每次 +30 秒</b></label>
+<label hidden>漏过环岛次数<input type="number" name="missed_loops" min="1" step="1" inputmode="numeric" value="1" disabled required></label>
+<label class="row"><input type="checkbox" name="wrong" data-delta="30" data-count="wrong_crossings">错误通过十字 <b>每次 +30 秒</b></label>
+<label hidden>错误通过十字次数<input type="number" name="wrong_crossings" min="1" step="1" inputmode="numeric" value="1" disabled required></label>
+{{if eq . "电磁组"}}<label class="row"><input type="checkbox" name="obstacle_removed" data-delta="40">申请移除障碍物 <b>+40 秒</b></label>{{end}}
+<div class="timing-sum"><span>最终成绩</span><output aria-live="polite">待输入</output><small></small></div>
+</fieldset>
+{{end}}

@@ -173,6 +173,12 @@ func (a *App) Handler(features ...Register) http.Handler {
 		}
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
+		if !a.allowTraffic(r) {
+			h.Set("Retry-After", "10")
+			h.Set("Cache-Control", "no-store")
+			http.Error(w, "请求过于频繁，请稍后重试", http.StatusTooManyRequests)
+			return
+		}
 		media := "media-src 'self' blob:"
 		if a.S3.Endpoint != "" {
 			media += " " + a.S3.Endpoint

@@ -28,7 +28,7 @@ type race struct {
 	Start, End             time.Time
 	Min, Max               int
 	Fields                 []string
-	Board                  bool
+	Board, Xinda, Pending  bool
 	SelfSubmit             bool
 	SubmitStart, SubmitEnd time.Time
 	SubmitLimit            int
@@ -42,8 +42,14 @@ type raceTrack struct {
 	Count, Requests int
 }
 
-func (e race) Open() bool { now := time.Now(); return !now.Before(e.Start) && now.Before(e.End) }
+func (e race) Open() bool {
+	now := time.Now()
+	return !e.Pending && !now.Before(e.Start) && now.Before(e.End)
+}
 func (e race) Status() string {
+	if e.Pending {
+		return "待开放"
+	}
 	if e.Open() {
 		return "报名中"
 	}
@@ -136,10 +142,10 @@ type raceList struct {
 	Prev, Next int
 }
 
-const raceCols = "r.id,r.title,r.details,r.reg_start,r.reg_end,r.minimum,r.maximum,r.fields,r.board,r.self_submit,coalesce(r.submit_start,r.reg_start),coalesce(r.submit_end,r.reg_end),r.submit_limit"
+const raceCols = "r.id,r.title,r.details,coalesce(r.reg_start,'epoch'),coalesce(r.reg_end,'epoch'),r.minimum,r.maximum,r.fields,r.board,r.self_submit,coalesce(r.submit_start,r.reg_start,'epoch'),coalesce(r.submit_end,r.reg_end,'epoch'),coalesce(r.submit_limit,0),r.xinda,r.pending_schedule"
 
 func (e *race) dest() []any {
-	return []any{&e.ID, &e.Title, &e.Details, &e.Start, &e.End, &e.Min, &e.Max, &e.Fields, &e.Board, &e.SelfSubmit, &e.SubmitStart, &e.SubmitEnd, &e.SubmitLimit}
+	return []any{&e.ID, &e.Title, &e.Details, &e.Start, &e.End, &e.Min, &e.Max, &e.Fields, &e.Board, &e.SelfSubmit, &e.SubmitStart, &e.SubmitEnd, &e.SubmitLimit, &e.Xinda, &e.Pending}
 }
 func (s *raceApp) list(w http.ResponseWriter, r *http.Request) {
 	var d raceList
@@ -164,8 +170,8 @@ func (s *raceApp) list(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.DB.Query(ctx, `SELECT `+raceCols+`,t.id,t.name,t.unit,t.ascending,
  (SELECT count(*) FROM race_teams WHERE track_id=t.id),
  (SELECT count(*) FROM race_members WHERE track_id=t.id AND withdrawal='pending')
- FROM (SELECT * FROM races ORDER BY reg_end>=now() DESC, reg_end DESC,id DESC LIMIT 11 OFFSET $1) r
- JOIN race_tracks t ON t.race_id=r.id ORDER BY r.reg_end>=now() DESC,r.reg_end DESC,r.id DESC,t.id`, 10*(p-1))
+ FROM (SELECT * FROM races ORDER BY pending_schedule,reg_end>=now() DESC, reg_end DESC,id DESC LIMIT 11 OFFSET $1) r
+ JOIN race_tracks t ON t.race_id=r.id ORDER BY r.pending_schedule,r.reg_end>=now() DESC,r.reg_end DESC,r.id DESC,t.id`, 10*(p-1))
 	if err != nil {
 		raceError(w, r, err)
 		return
@@ -227,7 +233,7 @@ func (s *raceApp) edit(w http.ResponseWriter, r *http.Request) {
 }
 func raceForm(r *http.Request) (race, error) {
 	get := func(k string) string { return strings.TrimSpace(r.PostFormValue(k)) }
-	e := race{ID: raceID(r.PathValue("id")), Title: get("title"), Details: get("details"), Board: get("board") == "on", Fields: []string{}}
+	e := race{Xinda: get("xinda") == "on", ID: raceID(r.PathValue("id")), Title: get("title"), Details: get("details"), Board: get("board") == "on", Fields: []string{}}
 	if r.PathValue("id") != "" && e.ID == 0 {
 		return e, pgx.ErrNoRows
 	}
@@ -273,6 +279,9 @@ func raceForm(r *http.Request) (race, error) {
 		if !raceText(t.Name, 48) || used[t.Name] || !raceText(t.Unit, 12) || (!t.Asc && dirs[i] != "desc") {
 			return e, raceProblem("请检查赛道名称、单位和排序，名称不可重复")
 		}
+		if e.Xinda && (!t.Asc || t.Unit != "秒" || (t.Name != "光电组" && t.Name != "镜头组" && t.Name != "电磁组")) {
+			return e, raceProblem("信达杯须用光电组、电磁组或镜头组，按秒从低到高排名")
+		}
 		used[t.Name] = true
 		e.Tracks = append(e.Tracks, t)
 	}
@@ -293,8 +302,8 @@ func (s *raceApp) save(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	var changed []int64
 	if e.ID == 0 {
-		err = tx.QueryRow(ctx, `INSERT INTO races(title,details,reg_start,reg_end,minimum,maximum,fields,board)
-  VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, e.Title, e.Details, e.Start, e.End, e.Min, e.Max, e.Fields, e.Board).Scan(&e.ID)
+		err = tx.QueryRow(ctx, `INSERT INTO races(title,details,reg_start,reg_end,minimum,maximum,fields,board,xinda)
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, e.Title, e.Details, e.Start, e.End, e.Min, e.Max, e.Fields, e.Board, e.Xinda).Scan(&e.ID)
 		for _, t := range e.Tracks {
 			if err != nil {
 				break
@@ -302,7 +311,7 @@ func (s *raceApp) save(w http.ResponseWriter, r *http.Request) {
 			_, err = tx.Exec(ctx, "INSERT INTO race_tracks(race_id,name,unit,ascending) VALUES ($1,$2,$3,$4)", e.ID, t.Name, t.Unit, t.Asc)
 		}
 	} else {
-		err = tx.QueryRow(ctx, "UPDATE races SET title=$1,details=$2,reg_start=$3,reg_end=$4,board=$5 WHERE id=$6 RETURNING id", e.Title, e.Details, e.Start, e.End, e.Board, e.ID).Scan(&e.ID)
+		err = tx.QueryRow(ctx, "UPDATE races SET title=$1,details=$2,reg_start=$3,reg_end=$4,board=$5,pending_schedule=false,submit_limit=COALESCE(submit_limit,3) WHERE id=$6 RETURNING id,xinda", e.Title, e.Details, e.Start, e.End, e.Board, e.ID).Scan(&e.ID, &e.Xinda)
 		if err == nil && !e.Board {
 			var rows pgx.Rows
 			rows, err = tx.Query(ctx, "SELECT id FROM race_tracks WHERE race_id=$1", e.ID)
@@ -310,6 +319,9 @@ func (s *raceApp) save(w http.ResponseWriter, r *http.Request) {
 				changed, err = pgx.CollectRows(rows, pgx.RowTo[int64])
 			}
 		}
+	}
+	if err == nil && e.Xinda && !e.SelfSubmit {
+		err = raceProblem("信达杯自动计分须开启视频提交并明确提交时段和次数")
 	}
 	if err == nil {
 		_, err = tx.Exec(ctx, "UPDATE races SET self_submit=$1, submit_start=$2, submit_end=$3, submit_limit=$4 WHERE id=$5", e.SelfSubmit, e.SubmitStart, e.SubmitEnd, e.SubmitLimit, e.ID)

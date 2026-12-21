@@ -15,7 +15,7 @@ type submissionSummary struct {
 	Title, Track, Team, Score, Unit string
 	Start, End                      time.Time
 	Attempts, Limit                 int
-	Board, Enabled                  bool
+	Board, Enabled, Xinda           bool
 }
 
 func (s submissionSummary) Status() string {
@@ -35,7 +35,7 @@ func (s submissionSummary) Allowed() bool { return s.Status() == "可提交" }
 
 const summarySQL = `SELECT t.id,r.title,t.name,g.name,coalesce(trim_scale(g.score)::text,''),t.unit,
  coalesce(r.submit_start,r.reg_start),coalesce(r.submit_end,r.reg_end),
- (SELECT count(*) FROM race_submissions x WHERE x.team_id=g.id),r.submit_limit,r.board,r.self_submit
+ (SELECT count(*) FROM race_submissions x WHERE x.team_id=g.id),r.submit_limit,r.board,r.self_submit,r.xinda
  FROM race_members m JOIN race_teams g ON g.id=m.team_id
  JOIN race_tracks t ON t.id=m.track_id JOIN races r ON r.id=t.race_id
  WHERE m.user_id=$1 `
@@ -56,13 +56,21 @@ func (s *raceApp) submissions(w http.ResponseWriter, r *http.Request) {
 }
 
 type attempt struct {
-	ID, TeamID               int64
-	Team, Name, Score, Video string
-	At                       time.Time
-	Valid, Current           bool
+	ID, TeamID                         int64
+	Team, Name, Score, Video           string
+	At                                 time.Time
+	Valid, Current, Consent, Published bool
+	Raw                                string
+	Driver, Parking, Obstacle          bool
+	Loops, Crossings                   int
 }
 
-const attemptsSQL = `SELECT x.id,g.id,g.name,u.name,trim_scale(x.score)::text,x.video_id,x.submitted_at,x.valid,coalesce(x.id=g.current_submission,false)
+func (x attempt) Summary() string {
+	return (adjustment{x.Raw, x.Driver, x.Parking, x.Obstacle, x.Loops, x.Crossings}).Summary()
+}
+
+const attemptsSQL = `SELECT x.id,g.id,g.name,u.name,trim_scale(x.score)::text,x.video_id,x.submitted_at,x.valid,coalesce(x.id=g.current_submission,false),x.consent,x.published,
+ coalesce(trim_scale(x.raw_seconds)::text,''),x.own_driver,x.parking_fault,x.obstacle_removed,x.missed_loops,x.wrong_crossings
  FROM race_submissions x JOIN race_teams g ON g.id=x.team_id JOIN users u ON u.id=x.user_id `
 
 type submitData struct {
@@ -141,7 +149,13 @@ func (s *raceApp) submit(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int64
 		return 0, raceProblem("本队成绩提交次数已用完")
 	}
 	score := strings.TrimSpace(r.PostFormValue("score"))
-	if !raceNumber.MatchString(score) || strings.HasPrefix(score, "-") {
+	var adj adjustment
+	if e.Xinda {
+		adj, score, err = xindaScore(t.Name, r.PostForm)
+		if err != nil {
+			return 0, err
+		}
+	} else if !raceNumber.MatchString(score) || strings.HasPrefix(score, "-") {
 		return 0, raceProblem("成绩须为非负数，最多 9 位整数、3 位小数")
 	}
 	video := r.PostFormValue("video")
@@ -154,32 +168,40 @@ func (s *raceApp) submit(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int64
 	if err != nil {
 		return 0, err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO race_submissions(team_id,video_id,score,user_id) VALUES($1,$2,$3::text::numeric,$4)`, team, video, score, uid)
+	_, err = tx.Exec(ctx, `INSERT INTO race_submissions(team_id,video_id,score,user_id,raw_seconds,own_driver,parking_fault,obstacle_removed,missed_loops,wrong_crossings,consent)
+ VALUES($1,$2,$3::text::numeric,$4,nullif($5::text,'')::numeric,$6,$7,$8,$9,$10,$11)`, team, video, score, uid, adj.Raw, adj.Driver, adj.Parking, adj.Obstacle, adj.Loops, adj.Crossings, e.Xinda && r.PostFormValue("consent") == "on")
 	if err != nil {
 		return 0, err
 	}
 	return team, refreshScore(ctx, tx, team)
 }
 
-// The most recent valid submission wins, even if slower. Manually setting
+// Xinda uses the fastest valid attempt (earliest on ties). Other races use the latest. Manually setting
 // (or clearing) a score supersedes earlier submissions without deleting them.
 func refreshScore(ctx context.Context, tx pgx.Tx, team int64) error {
 	_, err := tx.Exec(ctx, `UPDATE race_teams g SET (score,current_submission)=(
   SELECT coalesce(x.score,g.manual_score),x.id
   FROM (SELECT 1) seed LEFT JOIN LATERAL (
-   SELECT id,score FROM race_submissions WHERE team_id=g.id AND valid AND submitted_at>=g.manual_at ORDER BY id DESC LIMIT 1
+   SELECT id,score FROM race_submissions WHERE team_id=g.id AND valid AND submitted_at>=g.manual_at ORDER BY CASE WHEN r.xinda THEN score END ASC, CASE WHEN r.xinda THEN id END ASC,id DESC LIMIT 1
   ) x ON true
- ) WHERE g.id=$1`, team)
+ ) FROM race_tracks t JOIN races r ON t.race_id=r.id WHERE g.id=$1 AND g.track_id=t.id`, team)
 	return err
 }
 
 func (s *raceApp) moderateSubmission(r *http.Request, tx pgx.Tx, t raceTrack) (int64, error) {
 	decision := r.PostFormValue("decision")
+	if decision == "publish" || decision == "unpublish" {
+		var team int64
+		err := tx.QueryRow(r.Context(), `UPDATE race_submissions x SET published=$1 FROM race_teams g
+  WHERE x.team_id=g.id AND g.track_id=$2 AND x.id=$3 AND x.consent AND x.raw_seconds IS NOT NULL AND (NOT $1 OR x.valid) RETURNING g.id`,
+			decision == "publish", t.ID, raceID(r.PostFormValue("submission"))).Scan(&team)
+		return team, err
+	}
 	if decision != "restore" && decision != "void" {
 		return 0, raceProblem("请选择成绩处理方式")
 	}
 	var team int64
-	err := tx.QueryRow(r.Context(), `UPDATE race_submissions x SET valid=$1 FROM race_teams g
+	err := tx.QueryRow(r.Context(), `UPDATE race_submissions x SET valid=$1,published=false FROM race_teams g
  WHERE x.team_id=g.id AND g.track_id=$2 AND x.id=$3 RETURNING g.id`, decision == "restore", t.ID, raceID(r.PostFormValue("submission"))).Scan(&team)
 	if err != nil {
 		return 0, err

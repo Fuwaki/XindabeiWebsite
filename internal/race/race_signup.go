@@ -211,6 +211,9 @@ func (s *raceApp) score(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int64,
 	if r.PostFormValue("submission") != "" {
 		return s.moderateSubmission(r, tx, t)
 	}
+	if e.Xinda {
+		return 0, raceProblem("信达杯请通过视频提交记录复核成绩")
+	}
 	id := raceID(r.PostFormValue("team"))
 	score := strings.TrimSpace(r.PostFormValue("score"))
 	if score != "" && !raceNumber.MatchString(score) {

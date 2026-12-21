@@ -1,0 +1,21 @@
+package main
+import("os";"fmt";"context";"path/filepath";"strings";"time";"github.com/jackc/pgx/v5")
+func check(e error){if e!=nil{panic(e)}}
+func main(){
+ ctx,cancel:=context.WithTimeout(context.Background(),10*time.Second);defer cancel()
+ b,e:=os.ReadFile(filepath.Join(os.Getenv("LOCALAPPDATA"),"SmartcarCampus","campus.env"));check(e)
+ var d string
+ for _,l:=range strings.Split(string(b),"\n"){if strings.HasPrefix(l,"DATABASE_URL="){d=strings.TrimSpace(strings.TrimPrefix(l,"DATABASE_URL="))}}
+ cfg,e:=pgx.ParseConfig(d);if e!=nil||cfg.Host!="127.0.0.1"||cfg.Port!=55861||cfg.User!="race_app"{panic("local config")}
+ c,e:=pgx.ConnectConfig(ctx,cfg);check(e);defer c.Close(ctx)
+ t,e:=c.Begin(ctx);check(e);defer t.Rollback(ctx)
+ _,e=t.Exec(ctx,"SET LOCAL TIME ZONE 'Asia/Shanghai'");check(e)
+ _,e=t.Exec(ctx,"SET TRANSACTION READ ONLY");check(e)
+ for _,q:=range []string{
+ "select role,count(*), count(*) filter(where disabled), count(*) filter(where temp_until is not null) from users group by role",
+ "select 'teams,submissions,permissions', (select count(*) from race_teams),(select count(*) from race_submissions),(select count(*) from user_permissions)",
+ "select action,count(*) from audit_log where created_at>now()-interval '2 hours' group by action order by 2 desc limit 25",
+ "select 'new per minute peak',max(n) from (select count(*) n from users where created_at>now()-interval '2 hours' group by date_trunc('minute',created_at)) a",
+ "select 'race',board,self_submit,reg_end,submit_limit from races where id=1",
+ }{rows,e:=t.Query(ctx,q);check(e);for rows.Next(){vals,e:=rows.Values();check(e);fmt.Println(vals...)};check(rows.Err())}
+}

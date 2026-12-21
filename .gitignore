@@ -8,3 +8,9 @@
 /smartcar
 /.local/
 *.log
+
+/campus-access*.json*
+*.dpapi
+*.key
+*.pem
+*.bundle

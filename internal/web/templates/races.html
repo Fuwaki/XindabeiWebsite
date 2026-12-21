@@ -39,8 +39,8 @@
 <section class="panel stack race-card">
 <div class="spread"><div class="row"><h2>{{.Title}}</h2><span class="{{if .Open}}badge{{else}}small{{end}}">{{.Status}}</span></div>
 {{if can $.User "race.manage"}}<a href="/races/{{.ID}}/edit">比赛设置</a>{{end}}</div>
-<div class="small muted race-info"><span>报名 {{timefmt .Start}} 至 {{timefmt .End}}</span> <span class="race-size">每队 {{.Min}}{{if ne .Min .Max}}–{{.Max}}{{end}} 人</span>{{if .SelfSubmit}}<span class="race-size">无裁判模式</span>{{end}}</div>
-{{if .Details}}<div class="race-text">{{.Details}}</div>{{end}}
+<div class="small muted race-info">{{if .Pending}}<span>报名及成绩提交时间待定</span>{{else}}<span>报名 {{timefmt .Start}} 至 {{timefmt .End}}</span>{{end}}{{if .Xinda}}<span>自动加减秒 · 取最快有效成绩</span>{{end}} <span class="race-size">每队 {{.Min}}{{if ne .Min .Max}}–{{.Max}}{{end}} 人</span>{{if .SelfSubmit}}<span class="race-size">无裁判模式</span>{{end}}</div>
+{{if .Details}}{{if .Xinda}}<details><summary>参赛流程与计分规则</summary><div class="race-text">{{.Details}}</div></details>{{else}}<div class="race-text">{{.Details}}</div>{{end}}{{end}}
 {{range .Tracks}}<div class="spread race-line">
 <div class="track-title"><strong>{{.Name}}</strong> <span class="muted small">{{.Count}} 队 · {{.Unit}} · {{if .Asc}}越低越好{{else}}越高越好{{end}}</span></div>
 <div class="actions">
@@ -49,10 +49,14 @@
 {{if and $e.Board (or (not $.User) (can $.User "race.board"))}}<a class="btn race-highlight" href="/tracks/{{.ID}}/board">实时排行榜</a>{{end}}
 {{$joined:=false}}{{$id:=.ID}}{{range $.Data.Mine}}{{if eq .TrackID $id}}{{$joined = true}}{{end}}{{end}}
 {{if $joined}}<span class="tag">已报名</span>{{else if and $e.Open (or (not $.User) (can $.User "race.signup"))}}<a class="btn primary" href="/tracks/{{.ID}}/signup">立即报名</a>{{end}}
-</div></div>{{end}}</section>
+</div>
+{{if $e.Xinda}}<details class="time-tool"><summary>{{.Name}}计分器</summary>
+<p class="small muted">仅在当前页面计算，不提交成绩。</p>
+{{template "cup_timing" .Name}}</details>{{end}}
+</div>{{end}}</section>
 {{else}}<div class="panel empty">暂无比赛</div>{{end}}
 <div class="pagination">{{if .Data.Prev}}<a href="/races?p={{.Data.Prev}}">上一页</a>{{end}} {{if .Data.Next}}<a href="/races?p={{.Data.Next}}">下一页</a>{{end}}</div>
-</div></div>{{template "foot" .}}{{end}}
+</div></div><script defer src="{{asset "timing.js"}}"></script>{{template "foot" .}}{{end}}
 
 {{define "race_title"}}<div class="spread">
 <div><a class="small" href="/races">竞赛报名</a><h1>{{.Data.Race.Title}} · {{.Data.Track.Name}}</h1></div>

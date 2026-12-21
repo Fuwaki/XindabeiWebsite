@@ -1,0 +1,19 @@
+package main
+import ("context";"os";"path/filepath";"github.com/jackc/pgx/v5";"fmt";"crypto/rand";"encoding/hex";"strings")
+func check(err error){if err!=nil{panic(err)}}
+func secret()string{b:=make([]byte,32);_,err:=rand.Read(b);check(err);return hex.EncodeToString(b)}
+func main(){
+ vault:=filepath.Join(os.Getenv("LOCALAPPDATA"),"SmartcarCampus")
+ pw,err:=os.ReadFile(filepath.Join(vault,"dbadmin"));check(err)
+ ctx:=context.Background()
+ db,err:=pgx.Connect(ctx,"postgres://campus_owner:"+string(pw)+"@127.0.0.1:55861/postgres?sslmode=disable");check(err);defer db.Close(ctx)
+ file:=filepath.Join(vault,"campus.env")
+ if _,err:=os.Stat(file);!os.IsNotExist(err){panic("already configured")}
+ pass:=secret()
+ dir,err:=filepath.Abs(".local/campus/videos");check(err)
+ check(os.MkdirAll(dir,0700))
+ tx,err:=db.Begin(ctx);check(err);defer tx.Rollback(ctx)
+ _,err=tx.Exec(ctx,"CREATE ROLE race_app LOGIN PASSWORD '"+pass+"';REVOKE CREATE ON SCHEMA public FROM PUBLIC;CREATE SCHEMA race_app AUTHORIZATION race_app;");check(err)
+ check(os.WriteFile(file,[]byte(fmt.Sprintf("DATABASE_URL=postgres://race_app:%s@127.0.0.1:55861/postgres?sslmode=disable&search_path=race_app\nAPP_SECRET=%s\nLISTEN=127.0.0.1:18091\nORIGIN=http://127.0.0.1:18091\nVIDEO_DIR=%s\nVIDEO_QUOTA_MIB=51200\nFORUM_ENABLED=false\n",pass,secret(),strings.ReplaceAll(dir,"\\","/"))),0600))
+ check(tx.Commit(ctx))
+}

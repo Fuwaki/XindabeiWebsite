@@ -112,12 +112,23 @@ func main() {
 	handler := routes(a)
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
+		case "prepare-xinda":
+			if len(os.Args) != 2 {
+				log.Fatal("用法 smartcar prepare-xinda")
+			}
+			if err = schema.Apply(ctx, db, web.Defaults()); err == nil {
+				var id int64
+				id, err = race.PrepareXinda(ctx, db)
+				if err == nil {
+					fmt.Printf("信达杯场次 /races/%d/edit\n", id)
+				}
+			}
 		case "check":
 			err = schema.Check(ctx, db, web.Defaults())
 		case "probe", "live":
 			err = probe(addr, os.Args[1] == "probe")
 		default:
-			err = errors.New("用法 smartcar [version|check|probe|live|admin|keygen]")
+			err = errors.New("用法 smartcar [version|prepare-xinda|check|probe|live|admin|keygen]")
 		}
 		if err != nil {
 			log.Fatal(err)

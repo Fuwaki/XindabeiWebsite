@@ -41,7 +41,7 @@ def main():
 
 交接版本为 main 分支的 `{revision}`。
 
-1. 直接浏览 [源码](source/) 或阅读 [开发交接说明](source/DEVELOPMENT.md)。
+1. 先读 [本届维护交接](source/维护交接.md)。直接浏览 [源码](source/) 或阅读 [开发交接说明](source/DEVELOPMENT.md)。
 2. 继续开发建议在此目录运行 `git clone -b main main.bundle work`，然后进入 work。Git 历史已随包提供，无需连接原电脑。source 和 work 择一使用。
 3. [部署说明](source/README.md) 包含数据库、视频、邮件、Caddy 和 systemd 配置。包内仅提供配置样例。
 

@@ -322,7 +322,7 @@ func (s *service) play(w http.ResponseWriter, r *http.Request) {
 	err := s.DB.QueryRow(r.Context(), `SELECT v.output_bytes,v.storage FROM race_videos v JOIN race_teams g ON g.id=v.team_id
  JOIN race_tracks t ON g.track_id=t.id JOIN races r ON r.id=t.race_id
  WHERE v.id=$1 AND v.complete AND ($2 OR ($3 AND EXISTS (SELECT 1 FROM race_members WHERE user_id=$4 AND team_id=g.id))
- OR ($5 AND r.board AND EXISTS (SELECT 1 FROM race_submissions WHERE video_id=v.id AND id=g.current_submission AND valid)))`,
+ OR ($5 AND r.board AND EXISTS (SELECT 1 FROM race_submissions WHERE video_id=v.id AND id=g.current_submission AND valid AND (NOT r.xinda OR (consent AND published)))))`,
 		id, u.Can("race.score"), u.Can("race.submit"), u.ID, u.Can("race.board")).Scan(&size, &storage)
 	if err != nil {
 		http.NotFound(w, r)
