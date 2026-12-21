@@ -6,7 +6,7 @@
       <div class="actions poster-actions">
         {{if forumEnabled}}<a class="poster-ghost" href="/tech">技术交流</a>{{end}}
         {{if or (not .User) (can .User "docs.read")}}<a class="poster-ghost" href="/docs">教程资料</a>{{end}}
-        {{if can .User "race.manage"}}<a class="poster-solid" href="/races/new">＋ 创建比赛</a>{{end}}
+        {{if can .User "race.manage"}}<a class="poster-solid" href="/races/new" data-sheet>＋ 创建比赛</a>{{end}}
       </div>
     </div>
 
@@ -19,7 +19,7 @@
           <span class="poster-meta-item">每队 {{$hero.Min}}{{if ne $hero.Min $hero.Max}}–{{$hero.Max}}{{end}} 人</span>
           {{if $hero.SelfSubmit}}<span class="poster-meta-item">无裁判模式</span>{{end}}
           {{if $hero.Xinda}}<span class="poster-meta-item">自动加减秒</span>{{end}}
-          {{if can $.User "race.manage"}}<a class="poster-edit" href="/races/{{$hero.ID}}/edit">比赛设置 ↗</a>{{end}}
+          {{if can $.User "race.manage"}}<a class="poster-edit" href="/races/{{$hero.ID}}/edit" data-sheet>比赛设置 ↗</a>{{end}}
         </div>
         <h1 class="poster-title">{{$hero.Title}}</h1>
         <div class="poster-period mono-num">
@@ -73,7 +73,8 @@
       </div>
       <div class="poster-tracks">
       {{range $hero.Tracks}}
-      <article class="poster-track race-line" data-track="{{.Name}}">
+      {{$joined:=false}}{{$id:=.ID}}{{range $.Data.Mine}}{{if eq .TrackID $id}}{{$joined = true}}{{end}}{{end}}
+      <article class="poster-track race-line" data-track="{{.Name}}" data-track-group="{{.ID}}">
         <div class="pt-left">
           <span class="pt-num" aria-hidden="true"></span>
           <div class="pt-info">
@@ -87,11 +88,11 @@
             <span class="pt-count-unit">队</span>
           </div>
           <div class="actions pt-actions">
-            {{$joined:=false}}{{$id:=.ID}}{{range $.Data.Mine}}{{if eq .TrackID $id}}{{$joined = true}}{{end}}{{end}}
-            {{if $joined}}<span class="tag">已报名</span>{{else if and $hero.Open (or (not $.User) (can $.User "race.signup"))}}<a class="btn primary" href="/tracks/{{.ID}}/signup">立即报名 →</a>{{end}}
-            {{if and $hero.Board (or (not $.User) (can $.User "race.board"))}}<a class="btn race-highlight" href="/tracks/{{.ID}}/board">实时排行榜</a>{{end}}
-            {{if can $.User "race.entries"}}<a class="track-admin-link" href="/tracks/{{.ID}}/entries">报名表</a>{{end}}
-            {{if can $.User "race.score"}}<a class="track-admin-link" href="/tracks/{{.ID}}/score">录成绩</a>{{end}}
+            {{if $joined}}<span class="tag">已报名</span>{{else if and $hero.Open (or (not $.User) (can $.User "race.signup"))}}<a class="btn primary" href="/tracks/{{.ID}}/signup" data-sheet data-tab-label="立即报名">立即报名 →</a>{{end}}
+            {{if and $joined $hero.SelfSubmit (can $.User "race.submit")}}<a class="btn primary" href="/tracks/{{.ID}}/submit" data-sheet data-tab-label="成绩提交">成绩提交 →</a>{{end}}
+            {{if and $hero.Board (or (not $.User) (can $.User "race.board"))}}<a class="btn race-highlight" href="/tracks/{{.ID}}/board" data-sheet data-tab-label="实时排行榜">实时排行榜</a>{{end}}
+            {{if can $.User "race.entries"}}<a class="track-admin-link" href="/tracks/{{.ID}}/entries" data-sheet data-tab-label="报名表">报名表</a>{{end}}
+            {{if can $.User "race.score"}}<a class="track-admin-link" href="/tracks/{{.ID}}/score" data-sheet data-tab-label="录成绩">录成绩</a>{{end}}
           </div>
         </div>
         {{if $hero.Xinda}}<details class="time-tool"><summary>{{.Name}}计分器</summary>
@@ -111,7 +112,7 @@
         </div>
         <div class="row small muted">
           <span class="mono-num">{{if .Pending}}待定{{else}}{{timefmt .Start}} — {{timefmt .End}}{{end}}</span>
-          {{if can $.User "race.manage"}}<a class="edit-link" href="/races/{{.ID}}/edit">设置 ↗</a>{{end}}
+          {{if can $.User "race.manage"}}<a class="edit-link" href="/races/{{.ID}}/edit" data-sheet>设置 ↗</a>{{end}}
         </div>
       </div>
       {{if .Details}}
@@ -120,7 +121,8 @@
       {{end}}
       <div class="poster-tracks">
       {{range .Tracks}}
-      <article class="poster-track race-line" data-track="{{.Name}}">
+      {{$joined:=false}}{{$id:=.ID}}{{range $.Data.Mine}}{{if eq .TrackID $id}}{{$joined = true}}{{end}}{{end}}
+      <article class="poster-track race-line" data-track="{{.Name}}" data-track-group="{{.ID}}">
         <div class="pt-left">
           <span class="pt-num" aria-hidden="true"></span>
           <div class="pt-info">
@@ -131,11 +133,11 @@
         <div class="pt-right">
           <div class="pt-count"><span class="pt-count-val mono-num">{{.Count}}</span><span class="pt-count-unit">队</span></div>
           <div class="actions pt-actions">
-            {{$joined:=false}}{{$id:=.ID}}{{range $.Data.Mine}}{{if eq .TrackID $id}}{{$joined = true}}{{end}}{{end}}
-            {{if $joined}}<span class="tag">已报名</span>{{else if and $e.Open (or (not $.User) (can $.User "race.signup"))}}<a class="btn primary" href="/tracks/{{.ID}}/signup">立即报名 →</a>{{end}}
-            {{if and $e.Board (or (not $.User) (can $.User "race.board"))}}<a class="btn race-highlight" href="/tracks/{{.ID}}/board">实时排行榜</a>{{end}}
-            {{if can $.User "race.entries"}}<a class="track-admin-link" href="/tracks/{{.ID}}/entries">报名表</a>{{end}}
-            {{if can $.User "race.score"}}<a class="track-admin-link" href="/tracks/{{.ID}}/score">录成绩</a>{{end}}
+            {{if $joined}}<span class="tag">已报名</span>{{else if and $e.Open (or (not $.User) (can $.User "race.signup"))}}<a class="btn primary" href="/tracks/{{.ID}}/signup" data-sheet data-tab-label="立即报名">立即报名 →</a>{{end}}
+            {{if and $joined $e.SelfSubmit (can $.User "race.submit")}}<a class="btn primary" href="/tracks/{{.ID}}/submit" data-sheet data-tab-label="成绩提交">成绩提交 →</a>{{end}}
+            {{if and $e.Board (or (not $.User) (can $.User "race.board"))}}<a class="btn race-highlight" href="/tracks/{{.ID}}/board" data-sheet data-tab-label="实时排行榜">实时排行榜</a>{{end}}
+            {{if can $.User "race.entries"}}<a class="track-admin-link" href="/tracks/{{.ID}}/entries" data-sheet data-tab-label="报名表">报名表</a>{{end}}
+            {{if can $.User "race.score"}}<a class="track-admin-link" href="/tracks/{{.ID}}/score" data-sheet data-tab-label="录成绩">录成绩</a>{{end}}
           </div>
         </div>
         {{if $e.Xinda}}<details class="time-tool"><summary>{{.Name}}计分器</summary>
@@ -148,7 +150,7 @@
     {{end}}
 
     {{if or .Data.Prev .Data.Next}}
-    <div class="pagination editorial-pager">{{if .Data.Prev}}<a class="btn" href="/races?p={{.Data.Prev}}">上一页</a>{{end}} {{if .Data.Next}}<a class="btn" href="/races?p={{.Data.Next}}">下一页</a>{{end}}</div>
+    <div class="pagination editorial-pager">{{if .Data.Prev}}<a class="btn" href="/races?p={{.Data.Prev}}" data-nav>上一页</a>{{end}} {{if .Data.Next}}<a class="btn" href="/races?p={{.Data.Next}}" data-nav>下一页</a>{{end}}</div>
     {{end}}
     {{end}}
   </div>
@@ -162,12 +164,12 @@
       </div>
       <div class="stack mine-list">
         {{range .Data.Mine}}
-        <div class="mine-item stack">
+        <div class="mine-item stack" data-track-group="{{.TrackID}}">
           <div class="spread"><strong>{{.Team}}</strong>{{if .Captain}}<span class="badge">队长</span>{{end}}</div>
           <div class="muted small">{{.Title}} · {{.Track}}</div>
           <div class="actions">
-            {{if and .SelfSubmit (can $.User "race.submit")}}<a class="btn primary" href="/tracks/{{.TrackID}}/submit">成绩提交</a>{{end}}
-            {{if and .Board (can $.User "race.board")}}<a class="btn race-highlight" href="/tracks/{{.TrackID}}/board">实时排行榜</a>{{end}}
+            {{if and .SelfSubmit (can $.User "race.submit")}}<a class="btn primary" href="/tracks/{{.TrackID}}/submit" data-sheet data-tab-label="成绩提交">成绩提交</a>{{end}}
+            {{if and .Board (can $.User "race.board")}}<a class="btn race-highlight" href="/tracks/{{.TrackID}}/board" data-sheet data-tab-label="实时排行榜">实时排行榜</a>{{end}}
           </div>
         </div>
         {{end}}
@@ -183,11 +185,11 @@
       </div>
       <div class="notice-list">
         {{range .Data.Notices}}
-        <a class="bulletin-row" href="/docs/p/{{.ID}}"><span>{{.Title}}</span><time class="small mono-num" title="{{timefmt .Created}}">{{datefmt .Created}}</time></a>
+        <a class="bulletin-row" href="/docs/p/{{.ID}}" data-sheet><span>{{.Title}}</span><time class="small mono-num" title="{{timefmt .Created}}">{{datefmt .Created}}</time></a>
         {{else}}
         <div class="editorial-empty muted small">暂无通知公告</div>
         {{end}}
-        {{if and .User (or (eq .User.Role "root") (eq .User.Role "admin")) (can .User "docs.post")}}<a class="bulletin-add" href="/docs/new?announcement=1">＋ 发布公告</a>{{end}}
+        {{if and .User (or (eq .User.Role "root") (eq .User.Role "admin")) (can .User "docs.post")}}<a class="bulletin-add" href="/docs/new?announcement=1" data-sheet>＋ 发布公告</a>{{end}}
       </div>
     </section>
     {{end}}
@@ -196,5 +198,5 @@
 <script defer src="{{asset "timing.js"}}"></script>{{template "foot" .}}{{end}}
 
 {{define "race_title"}}<div class="spread">
-<div class="board-title"><a class="small back-link" href="/races">‹ 返回竞赛报名</a><h1>{{.Data.Race.Title}} · {{.Data.Track.Name}}</h1></div>
+<div class="board-title"><a class="small back-link" data-smart-back href="/races">‹ 返回竞赛报名</a><h1>{{.Data.Race.Title}} · {{.Data.Track.Name}}</h1></div>
 </div>{{end}}

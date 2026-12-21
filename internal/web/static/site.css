@@ -1,5 +1,10 @@
+@view-transition {
+  navigation: auto;
+}
+
 :root {
   color-scheme: light;
+  interpolate-size: allow-keywords;
   --bg: #f6f5f0;
   --paper: #ffffff;
   --slot: #ecebe4;
@@ -28,6 +33,8 @@
   --poster-stamp-ink: #ffffff;
   --poster-meter-bg: rgba(255, 255, 255, 0.14);
   --poster-meter-fill: #e02f14;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
   --mono: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
 }
 
@@ -77,11 +84,18 @@ body {
   overflow-wrap: anywhere;
   -webkit-font-smoothing: antialiased;
 }
+body.sheet-open { overflow: hidden }
 
 #site:not([hidden]) {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  transform-origin: center top;
+  transition: transform 0.4s var(--ease-out), filter 0.36s ease;
+}
+body.sheet-open #site:not([hidden]) {
+  transform: scale(0.986);
+  filter: brightness(0.8);
 }
 
 h1, h2, h3, p, form { margin: 0 }
@@ -104,11 +118,12 @@ code {
 .wrap { width: min(1240px, 100%); margin-inline: auto; padding-inline: 28px }
 #browser-check { max-width: 520px; margin: 12vh auto 0 }
 
-/* Seamless Poster Header (merges directly into full-bleed poster curtain) */
+/* Seamless Poster Header with Gliding Indicator */
 .bar {
   position: sticky;
   top: 0;
   z-index: 30;
+  view-transition-name: poster-bar;
   background: var(--poster-bg);
   color: var(--poster-ink);
   border-bottom: 1px solid var(--poster-line);
@@ -124,7 +139,11 @@ code {
 }
 .brand:hover, .mainnav a:hover { text-decoration: none }
 
-.mainnav { gap: clamp(18px, 3vw, 36px); align-self: stretch }
+.mainnav {
+  position: relative;
+  gap: clamp(18px, 3vw, 36px);
+  align-self: stretch;
+}
 .mainnav a {
   position: relative;
   display: flex;
@@ -133,20 +152,23 @@ code {
   font-size: 15px;
   font-weight: 500;
   color: var(--poster-muted);
-  transition: color 0.15s ease;
-}
-.mainnav a::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 2px;
-  background: transparent;
+  transition: color 0.18s ease;
 }
 .mainnav a:hover { color: var(--poster-ink) }
 .mainnav a[aria-current] { color: var(--poster-ink); font-weight: 700 }
-.mainnav a[aria-current]::after { background: var(--poster-ink) }
+
+.nav-glide {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  height: 2.5px;
+  width: 0;
+  opacity: 0;
+  background: var(--poster-ink);
+  pointer-events: none;
+  transition: transform 0.36s var(--ease-glide), width 0.36s var(--ease-glide), opacity 0.2s ease;
+}
+.nav-glide.no-anim { transition: none }
 
 .usernav { margin-left: auto; gap: 14px; font-size: 14px }
 .sys-clock {
@@ -214,7 +236,19 @@ main.wrap > :not(.poster-bleed):first-child { margin-top: 32px }
 .spread { justify-content: space-between }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 16px }
 
-/* Clean editorial panels (used on inner admin/form/forum pages) */
+/* Smooth editorial <details> unfolding */
+details::details-content {
+  block-size: 0;
+  opacity: 0;
+  overflow: clip;
+  transition: block-size 0.3s var(--ease-out), opacity 0.24s ease, content-visibility 0.3s allow-discrete;
+}
+details[open]::details-content {
+  block-size: auto;
+  opacity: 1;
+}
+
+/* Clean editorial panels */
 .panel, .notice, .error {
   padding: 24px 26px;
   border: 1px solid var(--line);
@@ -261,7 +295,7 @@ progress.meter {
   background: var(--line);
 }
 progress.meter::-webkit-progress-bar { background: var(--line) }
-progress.meter::-webkit-progress-value { background: var(--accent); transition: width 0.35s ease }
+progress.meter::-webkit-progress-value { background: var(--accent); transition: width 0.55s var(--ease-out) }
 progress.meter::-moz-progress-bar { background: var(--accent) }
 
 /* Crisp poster buttons & inputs */
@@ -276,7 +310,7 @@ button, input, textarea, select, .btn {
   border-radius: 0;
   max-width: 100%;
   min-width: 0;
-  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease, opacity 0.16s ease, transform 0.16s var(--ease-out);
 }
 
 input:focus, textarea:focus, select:focus {
@@ -378,6 +412,185 @@ th {
 
 .pagination { justify-content: center }
 
+/* ARCHITECTURAL STAGE CURTAIN SHEET (Organic In-Canvas Unfolding Layer) */
+.stage-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(8, 8, 10, 0.54);
+  opacity: 0;
+  transition: opacity 0.34s ease;
+}
+body.sheet-open .stage-veil { opacity: 1 }
+
+.stage-sheet {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  width: min(840px, 95vw);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-left: 1px solid var(--line-strong);
+  box-shadow: -24px 0 64px rgba(0, 0, 0, 0.38);
+  transform: translateX(100%);
+  transition: transform 0.38s var(--ease-out);
+  overflow: hidden;
+}
+body.sheet-open .stage-sheet { transform: translateX(0) }
+
+.sheet-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 58px;
+  padding: 0 22px;
+  background: var(--poster-bg);
+  color: var(--poster-ink);
+  border-bottom: 1px solid var(--poster-line);
+  flex-shrink: 0;
+}
+.sheet-bar-left, .sheet-bar-right { display: flex; align-items: center; gap: 14px; min-width: 0 }
+
+.sheet-close {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--poster-ink);
+  border: 1px solid var(--poster-line);
+  background: transparent;
+}
+.sheet-close:hover {
+  background: var(--poster-ink);
+  color: var(--poster-bg);
+  border-color: var(--poster-ink);
+}
+
+.sheet-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sheet-tabs::-webkit-scrollbar { display: none }
+.sheet-tab {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--poster-muted);
+  border: 1px solid transparent;
+  background: transparent;
+}
+.sheet-tab:hover {
+  color: var(--poster-ink);
+  background: rgba(255, 255, 255, 0.1);
+  border-color: transparent;
+}
+.sheet-tab.is-active {
+  color: var(--poster-bg);
+  background: var(--poster-ink);
+  border-color: var(--poster-ink);
+  font-weight: 750;
+}
+
+.sheet-full {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--poster-muted);
+  white-space: nowrap;
+}
+.sheet-full:hover { color: var(--poster-ink); text-decoration: none }
+
+.sheet-progress {
+  height: 2px;
+  background: transparent;
+  flex-shrink: 0;
+  overflow: hidden;
+  position: relative;
+}
+.sheet-progress.is-loading::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: var(--accent);
+  animation: sheet-load 0.85s var(--ease-glide) infinite;
+}
+@keyframes sheet-load {
+  from { transform: translateX(-100%) }
+  to { transform: translateX(260%) }
+}
+
+.sheet-body {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: clip;
+  overscroll-behavior: contain;
+  transition: opacity 0.18s ease, transform 0.22s var(--ease-out);
+}
+.sheet-body.is-swapping {
+  opacity: 0;
+  transform: translateY(8px);
+}
+.sheet-inner { gap: 0 }
+
+/* Adapt server-rendered pages seamlessly inside the unfolded Stage Sheet */
+.stage-sheet .poster-bleed {
+  width: 100%;
+  margin-left: 0;
+}
+.stage-sheet .poster-in {
+  padding: 20px 28px 34px;
+  gap: 18px;
+}
+.stage-sheet .poster-title {
+  font-size: clamp(1.9rem, 3.6vw, 2.8rem);
+}
+.stage-sheet .poster-grid {
+  grid-template-columns: minmax(0, 1.3fr) auto;
+  gap: 20px 28px;
+}
+.stage-sheet .poster-back,
+.stage-sheet .track-switch,
+.stage-sheet .back-link { display: none }
+.stage-sheet .editorial-board,
+.stage-sheet .editorial-body {
+  padding: 28px 28px 48px;
+}
+.stage-sheet .editorial-body {
+  grid-template-columns: 1fr;
+  gap: 32px;
+}
+.stage-sheet .podium {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.stage-sheet .panel {
+  border: 0;
+  background: transparent;
+  padding: 28px;
+}
+.stage-sheet .auth-shell {
+  grid-template-columns: 1fr;
+  border: 0;
+  margin: 0;
+  max-width: none;
+  background: transparent;
+}
+.stage-sheet .auth-hero { display: none }
+
+/* Subtle Editorial View Transition */
+::view-transition-old(root) { animation: vt-out 0.18s ease-out both }
+::view-transition-new(root) { animation: vt-in 0.26s var(--ease-out) both }
+@keyframes vt-out { to { opacity: 0 } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: translateY(0) } }
+
 [aria-busy=true] { cursor: wait; pointer-events: none }
 [aria-busy=true]::after {
   content: "";
@@ -397,9 +610,15 @@ th {
   border: 2px solid var(--rule);
   padding: 24px;
   width: min(360px, 90vw);
+  z-index: 80;
 }
 #feedback::backdrop { background: rgba(0, 0, 0, 0.65) }
 #feedback form { text-align: right; margin-top: 18px }
+
+@media (prefers-reduced-motion: reduce) {
+  #site, .stage-sheet, .stage-veil, .nav-glide, .sheet-body, details::details-content { transition: none !important }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none !important }
+}
 
 @media (max-width: 960px) {
   .sys-clock { display: none }
@@ -426,6 +645,25 @@ th {
   .item { padding: 12px 14px }
   th, td { padding: 11px 8px }
   input, select, textarea, label :is(input:not([type=checkbox], [type=radio]), select, textarea) { font-size: 16px }
+
+  /* Mobile Stage Sheet rises cleanly from the bottom */
+  .stage-sheet {
+    top: 5vh;
+    left: 0;
+    right: 0;
+    width: 100%;
+    border-left: 0;
+    border-top: 1px solid var(--line-strong);
+    transform: translateY(100%);
+  }
+  body.sheet-open .stage-sheet { transform: translateY(0) }
+  .sheet-bar { padding: 0 14px; min-height: 52px }
+  .stage-sheet .poster-in { padding: 16px 16px 26px }
+  .stage-sheet .editorial-board,
+  .stage-sheet .editorial-body,
+  .stage-sheet .panel { padding: 18px 16px 36px }
+  .stage-sheet .poster-grid,
+  .stage-sheet .podium { grid-template-columns: 1fr }
 }
 @media (max-width: 380px) {
   .wrap { padding-inline: 12px }

@@ -2,7 +2,15 @@
 <section class="poster-bleed poster-hero poster-board-hero">
   <div class="wrap poster-in">
     <div class="poster-top spread">
-      <a class="poster-back" href="/races">‹ 返回竞赛报名</a>
+      <div class="row poster-top-nav">
+        <a class="poster-back" data-smart-back href="/boards">‹ 返回排行榜</a>
+        <div class="track-switch" aria-label="同赛道视图">
+          {{if and .Data.Race.Open (or (not .User) (can .User "race.signup"))}}<a href="/tracks/{{.Data.Track.ID}}/signup" data-sheet-switch>立即报名</a>{{end}}
+          {{if and .Data.Race.SelfSubmit (can .User "race.submit")}}<a href="/tracks/{{.Data.Track.ID}}/submit" data-sheet-switch>成绩提交</a>{{end}}
+          <span class="is-active" aria-current="page">实时排行榜</span>
+          {{if can .User "race.score"}}<a href="/tracks/{{.Data.Track.ID}}/score" data-sheet-switch>录成绩</a>{{end}}
+        </div>
+      </div>
       <span class="poster-stamp is-live" id="live" role="status">连接中…</span>
     </div>
     <div class="poster-grid">

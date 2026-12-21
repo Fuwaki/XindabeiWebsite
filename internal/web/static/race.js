@@ -1,8 +1,10 @@
 'use strict';
-(() => {
- const add = document.querySelector('#race-add');
- if (add) {
-   const tracks = document.querySelector('#tracks');
+window.scInitRace = (root = document) => {
+ const cleanups = [];
+ const add = root.querySelector('#race-add');
+ if (add && !add.dataset.raceInit) {
+   add.dataset.raceInit = '1';
+   const tracks = root.querySelector('#tracks');
    const pattern = tracks.firstElementChild.cloneNode(true);
    add.onclick = () => {
      if (tracks.childElementCount >= 30) return;
@@ -15,13 +17,15 @@
      add.disabled = tracks.childElementCount >= 30;
    };
  }
- const board = document.querySelector('#race-board');
- if (!board) return;
- const status = document.querySelector('#live');
+ const board = root.querySelector('#race-board');
+ if (!board || board.dataset.raceInit) return () => {};
+ board.dataset.raceInit = '1';
+ const status = root.querySelector('#live');
  const body = board.tBodies[0];
- const podium = document.querySelector('#podium');
- const kpiCount = document.querySelector('#kpi-count');
- const kpiBest = document.querySelector('#kpi-best');
+ const podium = root.querySelector('#podium');
+ const kpiCount = root.querySelector('#kpi-count');
+ const kpiBest = root.querySelector('#kpi-best');
+ const emptyEl = root.querySelector('#race-empty');
  const unit = board.dataset.unit || '';
  const entries = new Map(Array.from(body.rows, tr => [Number(tr.dataset.id), tr]));
  const sign = board.dataset.asc === 'true' ? 1 : -1;
@@ -135,7 +139,7 @@
      const n = String(rank);
      if (tr.cells[0].textContent !== n) tr.cells[0].textContent = n;
    });
-   document.querySelector('#race-empty').hidden = entries.size > 0;
+   if (emptyEl) emptyEl.hidden = entries.size > 0;
    syncPodium();
  }
 
@@ -143,8 +147,8 @@
  let stream;
  function connect() {
    stream = new EventSource('/tracks/'+board.dataset.id+'/events?v='+board.dataset.version);
-   stream.onopen = () => { status.textContent = '实时更新中' };
-   stream.onerror = () => { status.textContent = stream.readyState === EventSource.CLOSED ? '连接已断开，请刷新' : '正在重连…' };
+   stream.onopen = () => { if (status) status.textContent = '实时更新中' };
+   stream.onerror = () => { if (status) status.textContent = stream.readyState === EventSource.CLOSED ? '连接已断开，请刷新' : '正在重连…' };
    stream.onmessage = e => {
      update(JSON.parse(e.data));
      board.dataset.version = e.lastEventId;
@@ -152,6 +156,15 @@
    stream.addEventListener('reset', () => { stream.close(); location.reload() });
  }
  connect();
- window.addEventListener('pagehide', () => stream.close());
- window.addEventListener('pageshow', e => { if (e.persisted) connect() });
-})();
+ const onHide = () => stream?.close();
+ const onShow = e => { if (e.persisted) connect() };
+ window.addEventListener('pagehide', onHide);
+ window.addEventListener('pageshow', onShow);
+ cleanups.push(() => {
+   stream?.close();
+   window.removeEventListener('pagehide', onHide);
+   window.removeEventListener('pageshow', onShow);
+ });
+ return () => cleanups.forEach(fn => fn());
+};
+window.scInitRace(document);

@@ -3,7 +3,7 @@
   <div class="wrap poster-in">
     <div class="poster-top spread">
       <div class="poster-kicker">湖南科技大学信息学院 · 赛场提交</div>
-      <a class="poster-ghost" href="/races">竞赛报名</a>
+      <a class="poster-ghost" href="/races" data-nav>竞赛报名</a>
     </div>
     <h1 class="poster-title">成绩提交</h1>
   </div>
@@ -13,7 +13,7 @@
   {{if .Data}}
   <div class="poster-tracks">
   {{range .Data}}
-  <article class="poster-track" data-track="{{.Track}}">
+  <article class="poster-track" data-track="{{.Track}}" data-track-group="{{.TrackID}}">
     <div class="pt-left">
       <span class="pt-num" aria-hidden="true"></span>
       <div class="pt-info">
@@ -28,8 +28,8 @@
         {{if .Score}}<span class="pt-count-unit">{{.Unit}}</span>{{end}}
       </div>
       <div class="actions">
-        <a class="btn{{if .Allowed}} primary{{end}}" href="/tracks/{{.TrackID}}/submit">{{if .Allowed}}提交成绩 →{{else}}查看记录{{end}}</a>
-        {{if and .Board (can $.User "race.board")}}<a class="btn race-highlight" href="/tracks/{{.TrackID}}/board">实时排行榜</a>{{end}}
+        <a class="btn{{if .Allowed}} primary{{end}}" href="/tracks/{{.TrackID}}/submit" data-sheet data-tab-label="成绩提交">{{if .Allowed}}提交成绩 →{{else}}查看记录{{end}}</a>
+        {{if and .Board (can $.User "race.board")}}<a class="btn race-highlight" href="/tracks/{{.TrackID}}/board" data-sheet data-tab-label="实时排行榜">实时排行榜</a>{{end}}
       </div>
     </div>
   </article>
@@ -43,11 +43,14 @@
 <section class="poster-bleed poster-hero poster-compact">
   <div class="wrap poster-in">
     <div class="poster-top spread">
-      <a class="poster-back" href="/submissions">‹ 返回成绩提交</a>
-      <div class="actions poster-actions">
-        <span class="poster-stamp">{{.Data.Status}}</span>
-        {{if and .Data.Board (can .User "race.board")}}<a class="poster-solid" href="/tracks/{{.Data.TrackID}}/board">实时排行榜</a>{{end}}
+      <div class="row poster-top-nav">
+        <a class="poster-back" data-smart-back href="/submissions">‹ 返回成绩提交</a>
+        <div class="track-switch" aria-label="同赛道视图">
+          <span class="is-active" aria-current="page">成绩提交</span>
+          {{if and .Data.Board (can .User "race.board")}}<a href="/tracks/{{.Data.TrackID}}/board" data-sheet-switch>实时排行榜</a>{{end}}
+        </div>
       </div>
+      <span class="poster-stamp">{{.Data.Status}}</span>
     </div>
     <div class="poster-kicker">{{.Data.Title}}</div>
     <h1 class="poster-title">{{.Data.Track}}</h1>

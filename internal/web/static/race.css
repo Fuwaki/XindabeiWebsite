@@ -22,6 +22,7 @@
 }
 
 .poster-top { gap: 12px }
+.poster-top-nav { gap: 18px }
 .poster-kicker {
   font-size: 13.5px;
   font-weight: 600;
@@ -30,10 +31,36 @@
 }
 .poster-back {
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: 650;
   color: var(--poster-muted);
 }
 .poster-back:hover { color: var(--poster-ink); text-decoration: none }
+
+/* Contextual Track Mode Switcher on standalone pages */
+.track-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 16px;
+  border-left: 1px solid var(--poster-line);
+}
+.track-switch a, .track-switch .is-active {
+  padding: 3px 10px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--poster-muted);
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+.track-switch a:hover {
+  color: var(--poster-ink);
+  background: rgba(255, 255, 255, 0.1);
+  text-decoration: none;
+}
+.track-switch .is-active {
+  background: var(--poster-ink);
+  color: var(--poster-bg);
+  font-weight: 750;
+}
 
 .poster-ghost, .poster-solid {
   display: inline-flex;
@@ -125,9 +152,15 @@
   font-weight: 900;
   letter-spacing: -0.045em;
   color: var(--poster-ink);
+  animation: poster-rise 0.36s var(--ease-out) both;
 }
 .poster-compact .poster-title {
   font-size: clamp(2.2rem, 4.6vw, 3.4rem);
+}
+
+@keyframes poster-rise {
+  from { opacity: 0; transform: translateY(10px) }
+  to { opacity: 1; transform: translateY(0) }
 }
 
 .poster-period {
@@ -148,7 +181,7 @@
 }
 .poster-details .poster-desc { margin-top: 10px }
 
-/* Right Sculptural Poster Countdown (open typographic block, zero box clutter) */
+/* Right Sculptural Poster Countdown */
 .poster-right {
   display: flex;
   flex-direction: column;
@@ -156,6 +189,7 @@
   gap: 12px;
   padding-top: 18px;
   border-top: 1px solid var(--poster-line);
+  animation: poster-rise 0.42s var(--ease-out) 0.05s both;
 }
 .poster-cd-label {
   font-size: 13px;
@@ -269,9 +303,10 @@ progress.poster-meter::-moz-progress-bar { background: var(--poster-meter-fill) 
 .archive-desc { margin-top: 14px }
 .editorial-pager { margin-top: 32px }
 
-/* Poster Track Bands (Editorial Program Rows — Zero Nested Boxes) */
+/* Poster Track Bands with Crisp Kinetic Edge Reveal */
 .poster-tracks { counter-reset: track }
 .poster-track {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -280,9 +315,26 @@ progress.poster-meter::-moz-progress-bar { background: var(--poster-meter-fill) 
   padding: 28px 0;
   border-bottom: 1px solid var(--line);
   counter-increment: track;
-  transition: padding-left 0.18s ease;
+  transition: padding-left 0.24s var(--ease-out), background-color 0.18s ease;
+  animation: poster-rise 0.34s var(--ease-out) both;
 }
-.poster-track:hover { padding-left: 8px }
+.poster-track:nth-child(2) { animation-delay: 0.04s }
+.poster-track:nth-child(3) { animation-delay: 0.08s }
+.poster-track:nth-child(4) { animation-delay: 0.12s }
+.poster-track::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 18px;
+  bottom: 18px;
+  width: 3px;
+  background: var(--accent);
+  transform: scaleY(0);
+  transform-origin: center;
+  transition: transform 0.24s var(--ease-out);
+}
+.poster-track:hover { padding-left: 16px }
+.poster-track:hover::before { transform: scaleY(1) }
 
 .pt-left {
   display: flex;
@@ -298,7 +350,7 @@ progress.poster-meter::-moz-progress-bar { background: var(--poster-meter-fill) 
   line-height: 1;
   letter-spacing: -0.04em;
   color: var(--muted);
-  transition: color 0.16s ease;
+  transition: color 0.18s ease;
 }
 .poster-track:hover .pt-num::before { color: var(--accent) }
 
@@ -383,14 +435,14 @@ a.btn.race-highlight:hover {
   color: var(--ink);
   font-size: 14.5px;
   font-weight: 550;
-  transition: color 0.14s ease, padding-left 0.14s ease;
+  transition: color 0.16s ease, padding-left 0.2s var(--ease-out);
 }
-.bulletin-row:hover { color: var(--accent); text-decoration: none; padding-left: 6px }
+.bulletin-row:hover { color: var(--accent); text-decoration: none; padding-left: 8px }
 .bulletin-row time { color: var(--muted); white-space: nowrap }
 .editorial-empty { padding: 28px 0; border-bottom: 1px solid var(--line) }
 .bulletin-add { display: inline-block; margin-top: 14px; font-size: 14px; font-weight: 700 }
 
-/* Editorial Podium Strip (Leaderboard Top 3) */
+/* Editorial Podium Strip */
 .podium {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -514,6 +566,10 @@ input.race-score { width: 9.5em; font-family: var(--mono); font-variant-numeric:
 [data-video] progress { width: 100%; accent-color: var(--accent) }
 [data-video] input { width: 100%; font-size: 14px }
 
+@media (prefers-reduced-motion: reduce) {
+  .poster-title, .poster-right, .poster-track, .poster-stamp.is-live::before { animation: none }
+}
+
 @media (max-width: 960px) {
   .poster-grid { grid-template-columns: 1fr; gap: 28px }
   .poster-right { align-items: flex-start }
@@ -521,12 +577,14 @@ input.race-score { width: 9.5em; font-family: var(--mono); font-variant-numeric:
   .bhm-item { align-items: flex-start }
   .editorial-body { grid-template-columns: 1fr; gap: 40px; padding-top: 32px }
   .podium { grid-template-columns: 1fr; gap: 16px }
+  .track-switch { padding-left: 0; border-left: 0 }
 }
 
 @media (max-width: 640px) {
   .poster-in { padding-top: 22px; padding-bottom: 36px; gap: 22px }
   .poster-track { padding: 20px 0 }
   .poster-track:hover { padding-left: 0 }
+  .poster-track::before { display: none }
   .pt-left { gap: 14px }
   .pt-right { width: 100%; margin-left: 0; justify-content: space-between; gap: 12px }
   .bulletin-row:nth-of-type(n+4) { display: none }
