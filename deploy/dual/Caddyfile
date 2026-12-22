@@ -1,0 +1,24 @@
+# Set the two hostnames before merging these sites into the server's Caddyfile.
+(smartcar_dual) {
+	@stream path /tracks/*/events
+	handle @stream {
+		reverse_proxy {args[0]}
+	}
+	handle {
+		encode zstd gzip
+		reverse_proxy {args[0]}
+	}
+}
+
+contest.example.com {
+	import smartcar_dual 127.0.0.1:8090
+}
+
+dev.example.com {
+	header X-Robots-Tag "noindex, nofollow, noarchive"
+	basic_auth {
+		developer {$SMARTCAR_DEV_HASH}
+	}
+	request_header -Authorization
+	import smartcar_dual 127.0.0.1:8091
+}

@@ -70,6 +70,22 @@ go build -o .local/smartcar.exe .
 3. 人工验收时创建一场开启无裁判模式和实时排行榜的比赛，确保提交时间覆盖当前时间。报名后上传短视频，连续提交两个不同成绩，普通赛确认第二次成绩覆盖首次。信达杯确认较慢成绩不会覆盖较快成绩，作废最快成绩后回退到下一条有效记录。另用无榜单查看权限的非队员账号确认无法观看。
 4. 标准发布包面向 Linux x64。Windows 校园网单机运维参考 deploy/campus-windows/。更新 VERSION 后在 Linux 运行 `sh build.sh`。部署、升级、回退、SSE 压测和备份详见 [README.md](README.md)。如需重新交接，工作区提交到 main 后运行 `python3 tools/handoff.py`（Python 3.10+）。
 
+### main 正式站和 dev 开发站
+
+`.github/workflows/smartcar.yml` 对 PR 只做检查。推送 `main` 或 `dev` 时分别构建同一提交的 Linux 包并上传 Artifact；对应开关开启后才会部署。要预览某个 PR，将它合入 `dev`；验收后把目标改动合入 `main`，不必合并整个 `dev`。Actions 中也可对这两个分支手动运行，旧提交不能覆盖新版本。
+
+**服务器只初始化一次**（以下从受信任的 main 检出目录执行）。适用于 README 的 Linux x64 标准安装，正式服务必须已运行，数据库为本机 `127.0.0.1:5432` 的 `smartcar`、同名用户及模式。SSH 使用专用账号，不复用管理员密钥。
+
+1. 确认 PostgreSQL 回环 TCP 使用 SCRAM，不使用 `trust`。DBA 先显式授权所有需要连接正式库的角色，包括 `GRANT CONNECT ON DATABASE smartcar TO smartcar;`，再执行 `REVOKE CONNECT ON DATABASE smartcar FROM PUBLIC;`。在 `pg_hba.conf` 通用规则前依次允许 `host smartcar_dev smartcar_dev 127.0.0.1/32 scram-sha-256`、拒绝 `host all smartcar_dev all reject` 和 `local all smartcar_dev reject`，重载 PostgreSQL。
+2. `sudo bash deploy/dual/init-dev.sh https://dev.example.com` 从正式安装复制初始程序，创建独立的 `smartcar_dev` 数据库、角色、密钥、视频目录及 3 组 15 队模拟成绩。临时管理员凭据见 `/etc/smartcar-dev/admin-once`，24 小时内改密后删除。后续 dev 推送保留数据，不运行初始化脚本。
+3. 两个 DNS 记录指向同一台主机。将 `deploy/dual/Caddyfile` 的站点合入 Caddy 2.8+ 配置，替换为两个配置文件中的 ORIGIN 域名，保留原访问限制。用 `caddy hash-password` 生成开发站入口密码哈希，放入 Caddy 服务的 `SMARTCAR_DEV_HASH` 环境变量（也可直接替换配置中的 `{$SMARTCAR_DEV_HASH}`）。管理接口应使用仅 Caddy 用户可访问的 Unix socket，避免开发站进程访问本机管理端口。在相同环境下验证配置并重载，分别检查正式站及通过 developer 认证的开发站 `/readyz` 返回 204。8090、8091、5432 不对外开放。
+4. 在安全设备的仓库外生成四对独立 Ed25519 密钥（如 `ssh-keygen -t ed25519 -N '' -f main-ssh`），命名 `main-ssh`、`main-sign`、`dev-ssh`、`dev-sign`。只将四个 `.pub` 文件放到服务器的专用目录，执行 `sudo bash deploy/dual/install-keys.sh 公钥目录`。该命令创建只允许固定命令的 `ship-main`、`ship-dev` 账号。部署工具更新须由管理员审查后安装，dev 发布只能替换受限服务的二进制。
+5. GitHub Environments `production` 仅授权分支 `main`，`development` 仅授权分支 `dev`。各自设置 Variables `DEPLOY_HOST`、`DEPLOY_PORT`（默认 22）、`DEPLOY_USER`（对应 ship 账号），Secrets `DEPLOY_KNOWN_HOSTS`（独立核验的主机公钥记录）、`DEPLOY_SSH_KEY`（对应 ssh 私钥）、`RELEASE_SIGNING_KEY`（对应 sign 私钥）。仅允许可信成员写入这两个分支，尤其 main 的签名包会以 root 执行安装。先启用仓库 Actions 变量 `DEPLOY_DEV=true`，验收通过再设置 `DEPLOY_MAIN=true`。关闭开关不影响 CI。仅在 Runner 有获准 SSH 通路时启用，不为此放宽防火墙。
+
+正式升级前停止站点写入并将数据库备份至 `/var/backups/smartcar/pre-deploy/`（保留 10 份，含版本及校验清单）。`/etc/smartcar/deploy-freeze` 存在时拒绝升级。失败时保留备份，安装器尝试恢复原程序，不自动覆盖数据库。需恢复数据时遵循 README 的备份要求，在独立库验证 `pg_restore --single-transaction` 后人工切换。配置和视频须另行备份。开发站日志用 `journalctl -u smartcar-dev` 查看。
+
+本地可用非 root 用户运行 `sh build.sh "test-$(git rev-parse HEAD)" && bash testdata/upgrade.sh`，需本机 PostgreSQL 服务端及客户端工具。脚本使用临时集群和隔离安装路径，不访问已安装的服务。
+
 ### 运维边界
 
 - 当前采用单实例，SSE 广播和注册验证码在进程内。1000 连接测试在本机完成，公网限速、并发转码和实际机器的内存峰值需在目标环境验收。

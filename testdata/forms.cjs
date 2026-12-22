@@ -177,7 +177,7 @@ const fs=require('node:fs');
    console.log(`Browser compressed ${original} -> ${offset} bytes, ${video.width}x${video.height}, ${video.duration}s, ${video.avg_frame_rate} fps; resumed at ${parts[1].offset}`);
    if(process.env.TEST_SCREENSHOTS)await page.screenshot({path:'.local/compressed.png',fullPage:true});
    await submit();
-   await page.waitForSelector('text=本队提交记录');
+   await page.locator('main strong').filter({hasText:/^17\.321 秒$/}).waitFor();
    const link=board.locator('#race-board a');
    await link.waitFor({timeout:5000});
    assert.match(await board.innerText('#race-board'),/追风队/);
