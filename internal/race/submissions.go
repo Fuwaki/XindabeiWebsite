@@ -59,7 +59,7 @@ type attempt struct {
 	ID, TeamID                         int64
 	Team, Name, Score, Video           string
 	At                                 time.Time
-	Valid, Current, Consent, Published bool
+	Valid, Current, Consent            bool
 	Raw                                string
 	Driver, Parking, Obstacle          bool
 	Loops, Crossings                   int
@@ -69,7 +69,7 @@ func (x attempt) Summary() string {
 	return (adjustment{x.Raw, x.Driver, x.Parking, x.Obstacle, x.Loops, x.Crossings}).Summary()
 }
 
-const attemptsSQL = `SELECT x.id,g.id,g.name,u.name,trim_scale(x.score)::text,x.video_id,x.submitted_at,x.valid,coalesce(x.id=g.current_submission,false),x.consent,x.published,
+const attemptsSQL = `SELECT x.id,g.id,g.name,u.name,trim_scale(x.score)::text,x.video_id,x.submitted_at,x.valid,coalesce(x.id=g.current_submission,false),x.consent,
  coalesce(trim_scale(x.raw_seconds)::text,''),x.own_driver,x.parking_fault,x.obstacle_removed,x.missed_loops,x.wrong_crossings
  FROM race_submissions x JOIN race_teams g ON g.id=x.team_id JOIN users u ON u.id=x.user_id `
 
@@ -209,18 +209,11 @@ DELETE FROM race_videos v USING removed WHERE v.id=removed.video_id AND v.team_i
 		}
 		return team, refreshScore(ctx, tx, team)
 	}
-	if decision == "publish" || decision == "unpublish" {
-		var team int64
-		err := tx.QueryRow(r.Context(), `UPDATE race_submissions x SET published=$1 FROM race_teams g
-  WHERE x.team_id=g.id AND g.track_id=$2 AND x.id=$3 AND x.consent AND x.raw_seconds IS NOT NULL AND (NOT $1 OR x.valid) RETURNING g.id`,
-			decision == "publish", t.ID, raceID(r.PostFormValue("submission"))).Scan(&team)
-		return team, err
-	}
 	if decision != "restore" && decision != "void" {
 		return 0, raceProblem("请选择成绩处理方式")
 	}
 	var team int64
-	err := tx.QueryRow(r.Context(), `UPDATE race_submissions x SET valid=$1,published=false FROM race_teams g
+	err := tx.QueryRow(r.Context(), `UPDATE race_submissions x SET valid=$1 FROM race_teams g
  WHERE x.team_id=g.id AND g.track_id=$2 AND x.id=$3 RETURNING g.id`, decision == "restore", t.ID, raceID(r.PostFormValue("submission"))).Scan(&team)
 	if err != nil {
 		return 0, err

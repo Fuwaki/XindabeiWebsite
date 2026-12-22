@@ -73,7 +73,7 @@
       <script defer src="{{asset "timing.js"}}"></script>
       {{else}}<label>现场计时系统显示的成绩（{{.Unit}}）<input name="score" type="number" inputmode="decimal" required min="0" step="0.001" max="999999999.999"></label>{{end}}
       <div data-video="{{.ID}}" data-ready="{{.VideoID}}" data-pending="{{.Pending}}" data-kbps="{{.Kbps}}" data-seconds="{{.Seconds}}" data-codecs="{{asset "mediabunny.js"}}"></div>
-      <label class="row small"><input type="checkbox" name="consent">全队及出镜者同意在比赛开启视频公开{{if .Xinda}}且裁判审核通过{{end}}后，在站内排行榜展示本次视频（选填，不影响成绩）</label>
+      <label class="row small"><input type="checkbox" name="consent">全队及出镜者同意公开本次视频。比赛开启视频公开后，本次成绩上榜时视频将自动展示在站内排行榜（选填，不影响成绩）</label>
       <div><button type="submit" class="primary" disabled>提交成绩</button></div>
       </form>
       <script defer src="{{asset "video.js"}}"></script>
@@ -107,7 +107,7 @@
           <div class="stack history-meta">
             <div class="row"><strong class="mono-num">{{.Score}} {{$.Data.Unit}}</strong> {{if .Current}}<span class="badge">当前成绩</span>{{else if not .Valid}}<span class="muted small">已作废</span>{{end}}</div>
             {{if .Raw}}<div class="small">{{.Summary}}</div>{{end}}
-            <small class="muted">{{if not .Consent}}视频未授权公开{{else if .Published}}视频已授权并通过审核{{else}}视频已授权公开{{end}}</small>
+            <small class="muted">{{if .Consent}}视频已授权公开{{else}}视频未授权公开{{end}}</small>
             <div class="small muted">{{.Name}} · <span class="mono-num">{{timefmt .At}}</span></div>
           </div>
           <a class="btn" target="_blank" rel="noopener" href="/videos/{{.Video}}">视频 ↗</a>
