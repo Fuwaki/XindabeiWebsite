@@ -188,6 +188,10 @@ func (a *App) Handler(features ...Register) http.Handler {
 			media += " " + a.S3.Endpoint
 		}
 		h.Set("Content-Security-Policy", media+"; default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' blob: data:")
+		// A submission can open inside any page's navigation sheet. Its top-level
+		// document and the compression worker both need cross-origin isolation.
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Cross-Origin-Embedder-Policy", "require-corp")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		if r.Method != "GET" && r.Method != "HEAD" && r.Method != "POST" {
@@ -205,7 +209,7 @@ func (a *App) Handler(features ...Register) http.Handler {
 			}
 			// Only the compression worker may load the pinned CDN core and run WASM.
 			if name == "video-worker.js" {
-				h.Set("Content-Security-Policy", "default-src 'none'; script-src blob: 'wasm-unsafe-eval'; connect-src https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/; frame-ancestors 'none'")
+				h.Set("Content-Security-Policy", "default-src 'none'; script-src blob: 'wasm-unsafe-eval'; worker-src blob:; connect-src https://cdn.jsdelivr.net/npm/@ffmpeg/core-mt@0.12.10/dist/umd/; frame-ancestors 'none'")
 			}
 			http.ServeFileFS(w, r, files, "static/"+name)
 			return

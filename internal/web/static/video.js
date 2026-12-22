@@ -85,21 +85,28 @@ for(const box of root.querySelectorAll('[data-video]')){
   return false;
  }
  const blackMessage='压缩后视频全黑，未上传。请检查原片，换用其他设备或导出为 H.264 MP4 后重试。';
+ const unsupported='当前浏览器不支持所需的原生或多线程视频压缩，请更换浏览器（如最新版 Chrome）后再上传。';
+ const nativeVideo=globalThis.VideoEncoder&&globalThis.VideoDecoder&&globalThis.VideoFrame&&globalThis.OffscreenCanvas;
+ const cores=navigator.hardwareConcurrency||1;
+ const multi=globalThis.crossOriginIsolated&&globalThis.Worker&&globalThis.WebAssembly&&globalThis.SharedArrayBuffer&&cores>=2;
  async function wasmEncode(options){
-  if(!globalThis.Worker||!globalThis.WebAssembly)
-   throw new VideoError('本机不支持 WebCodecs 或 FFmpeg WASM，请更新浏览器或更换设备。');
-  note.textContent='正在从 jsDelivr 加载 FFmpeg WASM（首次约 32 MB），原片仅在本机处理…';
+  if(!multi)throw new VideoError(unsupported);
+  const threads=Math.min(4,Math.max(2,Math.floor(cores/2)));
+  note.textContent=`正在从 jsDelivr 加载 FFmpeg WASM（${threads} 线程，首次约 33 MB），原片仅在本机处理…`;
   progress.hidden=true;
-  const worker=new Worker(box.dataset.worker);
+  let worker;
+  try{worker=new Worker(box.dataset.worker)}
+  catch{throw new VideoError(unsupported)}
   let timer;
   try{
    return await new Promise((resolve,reject)=>{
-    const fail=()=>reject(new VideoError('FFmpeg WASM 未能完成压缩，请检查网络或更换设备，未上传原片。'));
+    const fail=()=>reject(new VideoError('多线程视频压缩未能完成，请检查网络或更换浏览器，未上传原片。'));
     timer=setTimeout(fail,180000);
     worker.onerror=fail;
     worker.onmessageerror=fail;
     worker.onmessage=({data})=>{
      clearTimeout(timer);
+     if(data.unavailable)return reject(new VideoError(unsupported));
      if(data.error)return reject(new VideoError(data.error));
      if(data.black)return reject(new VideoError(blackMessage));
      if(data.buffer)return resolve(data.buffer);
@@ -109,10 +116,10 @@ for(const box of root.querySelectorAll('[data-video]')){
      }else{
       progress.hidden=false;
       progress.value=data.percent;
-      note.textContent=`正在本机使用 FFmpeg WASM 压缩 ${data.percent}% · 请勿关闭页面`;
+      note.textContent=`正在本机使用 FFmpeg WASM（${threads} 线程）压缩 ${data.percent}% · 请勿关闭页面`;
      }
     };
-    worker.postMessage(options);
+    worker.postMessage({...options,threads});
    });
   }finally{
    clearTimeout(timer);
@@ -154,8 +161,7 @@ for(const box of root.querySelectorAll('[data-video]')){
     }finally{result.dispose()}
    }
    async function nativeEncode(){
-    if(!globalThis.VideoEncoder||!globalThis.VideoDecoder||!globalThis.VideoFrame||
-       !globalThis.OffscreenCanvas||!await track.canDecode())return null;
+    if(!nativeVideo||!await track.canDecode())return null;
     const audio={numberOfChannels:1,sampleRate:48000,quality:new Quality({bitrate:64000})};
     if(audioTrack){
      if(!globalThis.AudioEncoder||!globalThis.AudioDecoder||!await audioTrack.canDecode())return null;
@@ -237,7 +243,7 @@ for(const box of root.querySelectorAll('[data-video]')){
    submit.disabled=!hidden.value;
   }finally{
    note.removeAttribute('aria-busy');
-   input.disabled=false;
+   input.disabled=!nativeVideo&&!multi;
    progress.hidden=true;
   }
  }
@@ -261,6 +267,11 @@ for(const box of root.querySelectorAll('[data-video]')){
  });
  if(box.dataset.ready)ready(box.dataset.ready);
  else if(box.dataset.pending)run(()=>poll(box.dataset.pending));
+ if(!nativeVideo&&!multi){
+  input.disabled=true;
+  add('span',unsupported).className='error';
+  if(!box.dataset.ready&&!box.dataset.pending)note.hidden=true;
+ }
 }
 };
 window.scInitVideo(document);

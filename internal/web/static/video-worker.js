@@ -1,27 +1,44 @@
 'use strict';
 
-// Single-threaded FFmpeg: no SharedArrayBuffer or cross-origin isolation needed.
-const coreURL='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.';
+const coreURL='https://cdn.jsdelivr.net/npm/@ffmpeg/core-mt@0.12.10/dist/umd/ffmpeg-core.';
 async function download(ext,integrity){
  const response=await fetch(coreURL+ext,{integrity,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
- if(!response.ok)throw Error('FFmpeg download failed');
+ if(!response.ok)throw new TypeError('FFmpeg download failed');
  return response;
 }
-async function loadCore(){
- const [script,binary]=await Promise.all([
-  download('js','sha384-sKfkiFtvUk+vexk+0EUhEh366190/4WpgUAsUvaxEfyg7+E1Zt5Y5hrsU808g8Q9'),
-  download('wasm','sha384-U1VDhkPYrM3wTCT4/vjSpSsKqG/UjljYrYCI4hBSJ02svbCkxuCi6U6u/peg5vpW')
+async function loadCore(threads){
+ const [script,binary,pthread]=await Promise.all([
+  download('js','sha384-91GpZ3Ow5AIa5wmICIKrQaOAmJPc0sPFNaeuZKtD1Dx7Xr/F8kfGZHM++VOj308v'),
+  download('wasm','sha384-IXnr5PE2UFcQ5DvI5LyubPqmMF46EkyIMlbdn4CNQR1iQ8/2irEkyhDFnVDxv4f/'),
+  download('worker.js','sha384-h19AXK35916sCbdJrzAeYw2kl/zEt4B6PTy94TTPup7kgO7r/7mwb43Orcu+xTW1')
  ]);
- const url=URL.createObjectURL(await script.blob());
- try{importScripts(url)}finally{URL.revokeObjectURL(url)}
- return createFFmpegCore({wasmBinary:new Uint8Array(await binary.arrayBuffer())});
+ // The integrity-pinned 0.12.10 glue hardcodes 32 eager workers, independent
+ // of -threads. Reserve decoder + encoder slots and two pipeline helpers.
+ const glue=(await script.text()).replace('var pthreadPoolSize=32;',`var pthreadPoolSize=${2*threads+2};`);
+ // Pthreads import the core again, so retain both blob URLs until this worker
+ // terminates. No nested worker fetches executable code from the site.
+ const url=URL.createObjectURL(new Blob([glue],{type:'text/javascript'}));
+ importScripts(url);
+ const workerURL=URL.createObjectURL(await pthread.blob());
+ const mainScriptUrlOrBlob=url+'#'+btoa(JSON.stringify({workerURL}));
+ return createFFmpegCore({wasmBinary:new Uint8Array(await binary.arrayBuffer()),mainScriptUrlOrBlob});
 }
 
 self.onmessage=async({data})=>{
- let error='无法从 jsDelivr 加载 FFmpeg WASM，请检查网络或更换浏览器，未上传原片。';
+ const threads=String(data.threads);
+ if(!self.crossOriginIsolated||!self.SharedArrayBuffer||!self.Worker||!self.FileReaderSync){
+  postMessage({unavailable:true});
+  return;
+ }
+ let ff;
  try{
-  const ff=await loadCore();
-  error='兼容模式压缩失败，未上传原片。请检查视频或更换设备。';
+  ff=await loadCore(data.threads);
+ }catch(err){
+  if(err instanceof TypeError)postMessage({error:'无法从 jsDelivr 加载 FFmpeg WASM，请检查网络后重试，未上传原片。'});
+  else postMessage({unavailable:true});
+  return;
+ }
+ try{
   const {file,width,height,bitrate,video,audio,seconds}=data;
   // WORKERFS reads slices of the File on demand rather than copying up to 500 MiB.
   ff.FS.mkdir('/input');
@@ -33,7 +50,8 @@ self.onmessage=async({data})=>{
   });
   postMessage({percent:0});
   if(ff.exec('-v','error','-xerror','-protocol_whitelist','file','-f','mov','-enable_drefs','0',
-   '-i','/input/source','-map',`0:v:${video}`,...(audio===null?[]:['-map',`0:a:${audio}`]),
+   '-threads',threads,'-i','/input/source','-map',`0:v:${video}`,...(audio===null?[]:['-map',`0:a:${audio}`]),
+   '-filter_threads','1','-threads:v',threads,'-threads:a','1',
    '-map_metadata','-1','-map_chapters','-1','-vf',`fps=25,scale=${width}:${height},setsar=1,format=yuv420p`,
    '-c:v','libx264','-preset','ultrafast','-b:v',String(bitrate),'-maxrate',String(bitrate),'-bufsize',String(bitrate),
    '-c:a','aac','-ac','1','-ar','48000','-b:a','64k','-t',String(seconds+1),'-fs','83886080','out.mp4')!==0)
@@ -43,7 +61,7 @@ self.onmessage=async({data})=>{
   postMessage({checking:true});
   // Stop decoding the result as soon as a non-black frame is found.
   const filter="blackframe=amount=0:threshold=19,metadata=mode=select:key=lavfi.blackframe.pblack:function=expr:value=100:expr='lt(VALUE1,VALUE2)',scale=1:1,format=gray";
-  if(ff.exec('-v','error','-xerror','-i','out.mp4','-map','0:v:0','-vf',filter,'-frames:v','1','-f','rawvideo','pixel')!==0)
+  if(ff.exec('-v','error','-xerror','-threads','1','-i','out.mp4','-map','0:v:0','-filter_threads','1','-vf',filter,'-frames:v','1','-threads','1','-f','rawvideo','pixel')!==0)
    throw Error('decode');
   if(!ff.FS.stat('pixel').size){
    postMessage({black:true});
@@ -52,6 +70,6 @@ self.onmessage=async({data})=>{
   const {buffer}=ff.FS.readFile('out.mp4');
   postMessage({buffer},[buffer]);
  }catch{
-  postMessage({error});
+  postMessage({error:'兼容模式压缩失败，未上传原片。请检查视频或更换设备。'});
  }
 };

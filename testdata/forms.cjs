@@ -20,7 +20,9 @@ const fs=require('node:fs');
   await disabled.close();
   const context=await browser.newContext({viewport:{width:375,height:812}});
   const page=await context.newPage();
-  const cdn='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.';
+  const cdn='https://cdn.jsdelivr.net/npm/@ffmpeg/core';
+  const single=cdn+'@0.12.10/dist/umd/ffmpeg-core.';
+  const multi=cdn+'-mt@0.12.10/dist/umd/ffmpeg-core.';
   const downloads=[];
   context.on('request',req=>{
    if(req.url().startsWith(cdn))downloads.push(req.url());
@@ -260,14 +262,16 @@ const fs=require('node:fs');
    assert.equal(await page.evaluate(()=>typeof VideoEncoder),'undefined');
    assert.deepEqual(downloads,[],'Opening the form must not load the CDN');
    const failed=route=>route.abort('failed');
-   await context.route(cdn+'*',failed);
+   assert.ok(await page.evaluate(()=>crossOriginIsolated&&typeof SharedArrayBuffer==='function'));
+   await context.route(cdn+'**',failed);
    const beginCount=starts.length;
    await pick.setInputFiles(black);
    await page.waitForSelector('[data-video] [role=status]:not([aria-busy])');
    assert.match(await note.innerText(),/jsDelivr.*未上传/);
    assert.equal(starts.length,beginCount);
    assert.ok(await page.locator('main button[type=submit]').isDisabled());
-   await context.unroute(cdn+'*',failed);
+   await context.unroute(cdn+'**',failed);
+   assert.ok(!downloads.some(url=>url.startsWith(single)));
    if(process.env.TEST_FFMPEG_WASM==='1'){
     downloads.length=0;
     const done=()=>page.waitForSelector('[data-video] [role=status]:not([aria-busy])',{timeout:240000});
@@ -275,7 +279,7 @@ const fs=require('node:fs');
     await done();
     assert.match(await note.innerText(),/全黑，未上传/);
     assert.equal(starts.length,beginCount);
-    assert.deepEqual(downloads.sort(),[cdn+'js',cdn+'wasm']);
+    assert.deepEqual(downloads.sort(),[multi+'js',multi+'wasm',multi+'worker.js']);
     const sample=process.env.TEST_WASM_VIDEO||process.argv[2];
     const probe=path=>JSON.parse(require('node:child_process').execFileSync('ffprobe',
      ['-v','error','-show_streams','-of','json',path])).streams;
@@ -284,6 +288,7 @@ const fs=require('node:fs');
     await pick.setInputFiles(sample);
     await done();
     assert.match(await note.innerText(),/视频已就绪/);
+    assert.ok(!downloads.includes(single+'wasm'),'multi-thread compression must complete without fallback');
     assert.equal(starts.length,beginCount+1);
     const preview=await page.locator('[data-video] a').getAttribute('href');
     const result=await page.request.get(addr+preview);
@@ -300,6 +305,13 @@ const fs=require('node:fs');
     console.log(`FFmpeg WASM: ${await note.innerText()}；服务器成片 ${video.width}x${video.height}, ${video.duration}s, ${video.avg_frame_rate} fps`);
     if(process.env.TEST_SCREENSHOTS)await page.screenshot({path:'.local/wasm-ready.png',fullPage:true});
    }
+   downloads.length=0;
+   await page.addInitScript(()=>Reflect.deleteProperty(window,'SharedArrayBuffer'));
+   await page.reload();
+   await page.getByText('请更换浏览器',{exact:false}).waitFor();
+   assert.ok(await pick.isDisabled());
+   assert.deepEqual(downloads,[]);
+   if(process.env.TEST_SCREENSHOTS)await page.screenshot({path:'.local/multithread-required.png',fullPage:true});
   }
   assert.deepEqual(errors,[]);
  }finally{await browser.close()}
