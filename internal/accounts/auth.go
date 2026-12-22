@@ -140,22 +140,40 @@ func validPassword(pass string) bool {
 	return len(pass) <= 72 && utf8.ValidString(pass) && utf8.RuneCountInString(strings.TrimSpace(pass)) >= 8
 }
 
-func ProfileError(u web.User) string {
+func readProfile(r *http.Request, u *web.User) {
+	u.Name = strings.TrimSpace(r.PostFormValue("name"))
+	u.Grade = strings.TrimSpace(r.PostFormValue("grade"))
+	u.Class = strings.TrimSpace(r.PostFormValue("class"))
+	u.QQ = strings.TrimSpace(r.PostFormValue("qq"))
+	u.Phone = strings.TrimSpace(r.PostFormValue("phone"))
+}
+
+func editableProfileError(u *web.User) string {
+	required := u.Role != "root"
 	switch {
-	case !validProfileText(u.Name, 40):
+	case (required || u.Name != "") && !validProfileText(u.Name, 40):
 		return "请填写真实姓名"
-	case !gradePattern.MatchString(u.Grade):
+	case (required || u.Grade != "") && !gradePattern.MatchString(u.Grade):
 		return "年级请填写入学年份后两位，例如 26"
-	case !validProfileText(u.Class, 60):
+	case (required || u.Class != "") && !validProfileText(u.Class, 60):
 		return "请填写专业班级"
-	case !studentPattern.MatchString(u.StudentID):
-		return "学号须为 4 至 32 位字母、数字或短横线"
-	case !qqPattern.MatchString(u.QQ):
+	case (required || u.QQ != "") && !qqPattern.MatchString(u.QQ):
 		return "请检查 QQ 号"
-	case u.Email != "" && !validEmail(u.Email):
-		return "请检查邮箱地址"
-	case !phonePattern.MatchString(u.Phone):
+	case (required || u.Phone != "") && !phonePattern.MatchString(u.Phone):
 		return "请填写 11 位手机号"
+	}
+	return ""
+}
+
+func ProfileError(u web.User) string {
+	if msg := editableProfileError(&u); msg != "" {
+		return msg
+	}
+	if !studentPattern.MatchString(u.StudentID) {
+		return "学号须为 4 至 32 位字母、数字或短横线"
+	}
+	if u.Email != "" && !validEmail(u.Email) {
+		return "请检查邮箱地址"
 	}
 	return ""
 }
@@ -189,12 +207,8 @@ func (h *Service) register(w http.ResponseWriter, r *http.Request) {
 		show("")
 		return
 	}
-	d.Name = form("name")
-	d.Grade = form("grade")
-	d.Class = form("class")
+	readProfile(r, &d.User)
 	d.StudentID = strings.ToLower(form("student_id"))
-	d.QQ = form("qq")
-	d.Phone = form("phone")
 	if form("website") != "" || !h.Allow("signupcheck:"+web.ClientIP(r), 80, 10*time.Minute) {
 		authSlow(w, r)
 		return
@@ -263,11 +277,41 @@ func (h *Service) account(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == "POST" {
+		action := r.PostFormValue("action")
+		if u.Temporary && action != "password" {
+			web.Fail(w, r, 403, "请先修改临时密码")
+			return
+		}
 		if !u.Temporary && !u.Can("account.edit") {
 			web.Fail(w, r, 403, "没有修改资料的权限")
 			return
 		}
-		switch r.PostFormValue("action") {
+		switch action {
+		case "profile":
+			profile := *u
+			readProfile(r, &profile)
+			if msg := editableProfileError(&profile); msg != "" {
+				web.Fail(w, r, 400, msg)
+				return
+			}
+			result, err := h.DB.Exec(ctx, `UPDATE users SET name=$2,grade=$3,class=$4,qq=$5,phone=$6
+ WHERE id=$1 AND NOT disabled AND temp_until IS NULL AND has_permission(id,'account.edit')`,
+				u.ID, profile.Name, profile.Grade, profile.Class, profile.QQ, profile.Phone)
+			var conflict *pgconn.PgError
+			if errors.As(err, &conflict) && conflict.Code == "23505" {
+				web.Fail(w, r, 409, "该 QQ 已绑定其他账号")
+				return
+			}
+			if err != nil {
+				authUnavailable(w, r)
+				return
+			}
+			if result.RowsAffected() != 1 {
+				web.Fail(w, r, 403, "没有修改资料的权限")
+				return
+			}
+			*u = profile
+			d.Message = "个人信息已保存"
 		case "password":
 			invalid := func(status int, msg string) {
 				if r.Header.Get("X-Form") == "1" {
@@ -358,7 +402,7 @@ func (h *Service) account(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			key := verificationKey(u.ID, email)
-			if r.PostFormValue("action") == "send" {
+			if action == "send" {
 				if !h.Allow("senduser:"+u.StudentID, 1, time.Minute) || !h.Allow("send:"+email, 1, time.Minute) ||
 					!h.Allow("sendip:"+web.ClientIP(r), 40, 10*time.Minute) || !h.Allow("mailhour:"+email, 6, time.Hour) {
 					authSlow(w, r)

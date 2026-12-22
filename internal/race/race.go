@@ -30,6 +30,7 @@ type race struct {
 	Fields                 []string
 	Board, Xinda, Pending  bool
 	SelfSubmit             bool
+	PublicVideos           bool
 	SubmitStart, SubmitEnd time.Time
 	SubmitLimit            int
 	Tracks                 []raceTrack
@@ -141,10 +142,10 @@ type raceList struct {
 	Prev, Next int
 }
 
-const raceCols = "r.id,r.title,r.details,coalesce(r.reg_start,'epoch'),coalesce(r.reg_end,'epoch'),r.minimum,r.maximum,r.fields,r.board,r.self_submit,coalesce(r.submit_start,r.reg_start,'epoch'),coalesce(r.submit_end,r.reg_end,'epoch'),coalesce(r.submit_limit,0),r.xinda,r.pending_schedule"
+const raceCols = "r.id,r.title,r.details,coalesce(r.reg_start,'epoch'),coalesce(r.reg_end,'epoch'),r.minimum,r.maximum,r.fields,r.board,r.self_submit,coalesce(r.submit_start,r.reg_start,'epoch'),coalesce(r.submit_end,r.reg_end,'epoch'),coalesce(r.submit_limit,0),r.xinda,r.pending_schedule,r.public_videos"
 
 func (e *race) dest() []any {
-	return []any{&e.ID, &e.Title, &e.Details, &e.Start, &e.End, &e.Min, &e.Max, &e.Fields, &e.Board, &e.SelfSubmit, &e.SubmitStart, &e.SubmitEnd, &e.SubmitLimit, &e.Xinda, &e.Pending}
+	return []any{&e.ID, &e.Title, &e.Details, &e.Start, &e.End, &e.Min, &e.Max, &e.Fields, &e.Board, &e.SelfSubmit, &e.SubmitStart, &e.SubmitEnd, &e.SubmitLimit, &e.Xinda, &e.Pending, &e.PublicVideos}
 }
 func (s *raceApp) list(w http.ResponseWriter, r *http.Request) {
 	var d raceList
@@ -241,6 +242,7 @@ func raceForm(r *http.Request) (race, error) {
 		return e, raceProblem("检查比赛名称、说明和报名时间")
 	}
 	e.SelfSubmit = get("self_submit") == "on"
+	e.PublicVideos = get("public_videos") == "on"
 	e.SubmitStart, _ = time.ParseInLocation("2006-01-02T15:04", get("submit_start"), web.China)
 	e.SubmitEnd, _ = time.ParseInLocation("2006-01-02T15:04", get("submit_end"), web.China)
 	e.SubmitLimit = int(raceID(get("submit_limit")))
@@ -309,10 +311,11 @@ func (s *raceApp) save(w http.ResponseWriter, r *http.Request) {
 			_, err = tx.Exec(ctx, "INSERT INTO race_tracks(race_id,name,unit,ascending) VALUES ($1,$2,$3,$4)", e.ID, t.Name, t.Unit, t.Asc)
 		}
 	} else {
-		err = tx.QueryRow(ctx, "UPDATE races SET title=$1,details=$2,reg_start=$3,reg_end=$4,board=$5,pending_schedule=false,submit_limit=COALESCE(submit_limit,3) WHERE id=$6 RETURNING id,xinda", e.Title, e.Details, e.Start, e.End, e.Board, e.ID).Scan(&e.ID, &e.Xinda)
-		if err == nil && !e.Board {
+		var visibilityChanged bool
+		err = tx.QueryRow(ctx, "UPDATE races SET title=$1,details=$2,reg_start=$3,reg_end=$4,board=$5,pending_schedule=false,submit_limit=COALESCE(submit_limit,3) WHERE id=$6 RETURNING xinda,public_videos<>$7", e.Title, e.Details, e.Start, e.End, e.Board, e.ID, e.PublicVideos).Scan(&e.Xinda, &visibilityChanged)
+		if err == nil && (!e.Board || visibilityChanged) {
 			var rows pgx.Rows
-			rows, err = tx.Query(ctx, "SELECT id FROM race_tracks WHERE race_id=$1", e.ID)
+			rows, err = tx.Query(ctx, "UPDATE race_tracks SET revision=revision+1 WHERE race_id=$1 RETURNING id", e.ID)
 			if err == nil {
 				changed, err = pgx.CollectRows(rows, pgx.RowTo[int64])
 			}
@@ -322,7 +325,7 @@ func (s *raceApp) save(w http.ResponseWriter, r *http.Request) {
 		err = raceProblem("信达杯自动计分须开启视频提交并明确提交时段和次数")
 	}
 	if err == nil {
-		_, err = tx.Exec(ctx, "UPDATE races SET self_submit=$1, submit_start=$2, submit_end=$3, submit_limit=$4 WHERE id=$5", e.SelfSubmit, e.SubmitStart, e.SubmitEnd, e.SubmitLimit, e.ID)
+		_, err = tx.Exec(ctx, "UPDATE races SET self_submit=$1, submit_start=$2, submit_end=$3, submit_limit=$4, public_videos=$5 WHERE id=$6", e.SelfSubmit, e.SubmitStart, e.SubmitEnd, e.SubmitLimit, e.PublicVideos, e.ID)
 	}
 	if err == nil {
 		err = tx.Commit(ctx)

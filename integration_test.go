@@ -47,6 +47,8 @@ func requestAs(t *testing.T, a *web.App, h http.Handler, id int, path string, va
 		method = "POST"
 	}
 	req := httptest.NewRequest(method, path, strings.NewReader(values.Encode()))
+	// Give each participant a separate IP budget in multi-user workflows.
+	req.RemoteAddr = fmt.Sprintf("[2001:db8::%x]:1234", id)
 	browserChecked(req)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if id != 0 {

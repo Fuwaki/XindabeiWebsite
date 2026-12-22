@@ -99,7 +99,7 @@ type raceRow struct {
 }
 
 const raceRowsSQL = `SELECT g.id,g.name,CASE WHEN bool_or(r.xinda) THEN count(*)::text||' 人' ELSE string_agg(u.name,'、' ORDER BY m.position) END,trim_scale(g.score)::text,g.score::float8,
- coalesce(max(x.video_id) FILTER (WHERE x.valid AND (NOT r.xinda OR (x.consent AND x.published))),'')
+ coalesce(max(x.video_id) FILTER (WHERE r.public_videos AND x.valid AND x.consent AND (NOT r.xinda OR x.published)),'')
  FROM race_teams g JOIN race_tracks rt ON rt.id=g.track_id JOIN races r ON r.id=rt.race_id LEFT JOIN race_submissions x ON x.id=g.current_submission JOIN race_members m ON m.team_id=g.id JOIN users u ON u.id=m.user_id
  WHERE g.track_id=$1 AND g.score IS NOT NULL `
 

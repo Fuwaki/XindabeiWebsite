@@ -115,7 +115,9 @@ func processNext(ctx context.Context, a *web.App, encode func(context.Context, *
 	return true, nil
 }
 
-func removeFiles(dir, id string) {
+// RemoveFiles removes local video files after the database deletion commits.
+// The database trigger queues S3 deletion and prune retries orphaned files.
+func RemoveFiles(dir, id string) {
 	if dir == "" || !idPattern.MatchString(id) {
 		return
 	}
@@ -140,7 +142,7 @@ func prune(ctx context.Context, a *web.App) error {
 			return err
 		}
 		for _, id := range ids {
-			removeFiles(a.VideoDir, id)
+			RemoveFiles(a.VideoDir, id)
 		}
 		if len(ids) < 100 {
 			break

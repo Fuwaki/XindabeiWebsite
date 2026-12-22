@@ -10,6 +10,8 @@
 <label>报名开始（北京时间）<input type="datetime-local" name="start" value="{{if not .Pending}}{{.Begin}}{{end}}" required></label>
 <label>报名截止（北京时间）<input type="datetime-local" name="end" value="{{if not .Pending}}{{.Finish}}{{end}}" required></label></div>
 <label class="row"><input type="checkbox" name="board" {{if or .Board .Pending}}checked{{end}}>开放实时排行榜</label>
+<label class="row"><input type="checkbox" name="public_videos" {{if .PublicVideos}}checked{{end}}>公开比赛视频</label>
+<small class="muted">仅向有排行榜权限的登录用户展示选手授权的当前上榜视频。信达杯还需裁判审核。关闭后保留授权和审核结果。</small>
 <label class="row"><input type="checkbox" name="self_submit" {{if or .SelfSubmit .Pending}}checked{{end}}>无裁判模式 · 队员凭现场视频提交成绩</label>
 <div class="race-grid">
 <label>提交开始（北京时间）<input type="datetime-local" name="submit_start" value="{{if not .Pending}}{{.SubmitBegin}}{{end}}"></label>

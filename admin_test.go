@@ -124,8 +124,10 @@ func TestAdminGrants(t *testing.T) {
 	req(2, "/admin/users/2", v, 403)
 	req(2, "/admin/users/1", v, 403)
 	v.Set("docs.post", "false")
+	v.Set("account.edit", "false")
 	req(2, "/admin/users/3", v, 303)
 	req(3, "/docs/new", nil, 403)
+	req(3, "/account", url.Values{"action": {"profile"}, "name": {"修改姓名"}, "grade": {"25"}, "class": {"一班"}, "qq": {"100003"}, "phone": {"13800000000"}}, 403)
 	req(3, "/admin/users", nil, 403)
 	req(3, "/tech/new", nil, 200)
 	for _, p := range web.Permissions {

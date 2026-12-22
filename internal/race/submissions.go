@@ -123,7 +123,7 @@ func (s *raceApp) submitPage(w http.ResponseWriter, r *http.Request) {
 
 // The caller already holds a write lock on the track. Recheck membership, the
 // active window, and available attempts here even if the video was uploaded earlier.
-func (s *raceApp) submit(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int64, error) {
+func (s *raceApp) submit(r *http.Request, tx *raceTx, e race, t raceTrack) (int64, error) {
 	ctx := r.Context()
 	if !e.SelfSubmit || time.Now().Before(e.SubmitStart) || !time.Now().Before(e.SubmitEnd) {
 		return 0, raceProblem("当前不在成绩提交时段内")
@@ -169,7 +169,7 @@ func (s *raceApp) submit(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int64
 		return 0, err
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO race_submissions(team_id,video_id,score,user_id,raw_seconds,own_driver,parking_fault,obstacle_removed,missed_loops,wrong_crossings,consent)
- VALUES($1,$2,$3::text::numeric,$4,nullif($5::text,'')::numeric,$6,$7,$8,$9,$10,$11)`, team, video, score, uid, adj.Raw, adj.Driver, adj.Parking, adj.Obstacle, adj.Loops, adj.Crossings, e.Xinda && r.PostFormValue("consent") == "on")
+ VALUES($1,$2,$3::text::numeric,$4,nullif($5::text,'')::numeric,$6,$7,$8,$9,$10,$11)`, team, video, score, uid, adj.Raw, adj.Driver, adj.Parking, adj.Obstacle, adj.Loops, adj.Crossings, len(r.PostForm["consent"]) == 1 && r.PostFormValue("consent") == "on")
 	if err != nil {
 		return 0, err
 	}
@@ -188,8 +188,27 @@ func refreshScore(ctx context.Context, tx pgx.Tx, team int64) error {
 	return err
 }
 
-func (s *raceApp) moderateSubmission(r *http.Request, tx pgx.Tx, t raceTrack) (int64, error) {
+func (s *raceApp) moderateSubmission(r *http.Request, tx *raceTx, t raceTrack) (int64, error) {
 	decision := r.PostFormValue("decision")
+	if decision == "delete" {
+		ctx := r.Context()
+		var team int64
+		// Lock the team before its video, as uploads do. Attempts are counted
+		// from submissions, so removing one row also refunds a voided attempt.
+		err := tx.QueryRow(ctx, `WITH target AS (
+ SELECT g.id FROM race_teams g JOIN race_submissions x ON x.team_id=g.id
+ WHERE g.track_id=$1 AND x.id=$2 AND has_permission($3,'race.score') FOR UPDATE OF g
+), removed AS (
+ DELETE FROM race_submissions x USING target WHERE x.team_id=target.id AND x.id=$2
+ RETURNING x.team_id,x.video_id
+)
+DELETE FROM race_videos v USING removed WHERE v.id=removed.video_id AND v.team_id=removed.team_id
+ RETURNING v.team_id,v.id`, t.ID, raceID(r.PostFormValue("submission")), web.Current(r).ID).Scan(&team, &tx.deletedVideo)
+		if err != nil {
+			return 0, err
+		}
+		return team, refreshScore(ctx, tx, team)
+	}
 	if decision == "publish" || decision == "unpublish" {
 		var team int64
 		err := tx.QueryRow(r.Context(), `UPDATE race_submissions x SET published=$1 FROM race_teams g

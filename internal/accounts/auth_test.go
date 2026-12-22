@@ -80,6 +80,23 @@ func TestAuthValidation(t *testing.T) {
 	}
 }
 
+func TestEditableProfileValidation(t *testing.T) {
+	root := web.User{Role: "root", StudentID: "admin", Grade: "26"}
+	if msg := ProfileError(root); msg != "" {
+		t.Fatal("root may omit profile fields", msg)
+	}
+	root.Phone = "123"
+	if ProfileError(root) == "" {
+		t.Fatal("invalid optional phone accepted")
+	}
+	for _, role := range []string{"user", "admin"} {
+		u := web.User{Role: role, StudentID: "20261234", Name: "张同学", Grade: "26", Class: "自动化一班", Phone: "13800000000"}
+		if ProfileError(u) == "" {
+			t.Fatalf("%s may not omit QQ", role)
+		}
+	}
+}
+
 func TestAuthMailConfig(t *testing.T) {
 	app := New(&web.App{Secret: make([]byte, 32)})
 	box, err := app.mailCipher()

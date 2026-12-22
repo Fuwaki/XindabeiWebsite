@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"smartcar/internal/outbox"
+	"smartcar/internal/video"
 	"smartcar/internal/web"
 )
 
@@ -42,7 +43,12 @@ func (s *raceApp) signup(w http.ResponseWriter, r *http.Request) {
 	s.Render(w, r, "race_signup", "队伍报名", "races", d)
 }
 
-type raceChange func(*http.Request, pgx.Tx, race, raceTrack) (int64, error)
+type raceTx struct {
+	pgx.Tx
+	deletedVideo string
+}
+
+type raceChange func(*http.Request, *raceTx, race, raceTrack) (int64, error)
 
 // A track row lock serializes each roster/score edit and revision. No DB connection
 // is retained while streaming. Missed or reordered notifications trigger a resync.
@@ -60,13 +66,18 @@ func (s *raceApp) change(fn raceChange) http.HandlerFunc {
 			raceError(w, r, err)
 			return
 		}
-		id, err := fn(r, tx, e, t)
+		change := raceTx{Tx: tx}
+		id, err := fn(r, &change, e, t)
 		var event raceEvent
 		if err == nil && id != 0 {
 			_, err = tx.Exec(ctx, "UPDATE race_tracks SET revision=revision+1 WHERE id=$1", t.ID)
 			if err == nil && e.Board {
 				event, err = raceDelta(ctx, tx, t, id)
 			}
+		}
+		if err == nil {
+			detail := fmt.Sprintf("track=%d team=%d member=%d submission=%d decision=%q", t.ID, id, raceID(r.PostFormValue("user")), raceID(r.PostFormValue("submission")), r.PostFormValue("decision"))
+			_, err = tx.Exec(ctx, "INSERT INTO audit_log(actor,action,detail) VALUES ($1,$2,$3)", web.Current(r).ID, r.Pattern, detail)
 		}
 		if err == nil {
 			err = tx.Commit(ctx)
@@ -81,7 +92,9 @@ func (s *raceApp) change(fn raceChange) http.HandlerFunc {
 		if e.Board && id != 0 {
 			s.hub.publish(t.ID, event)
 		}
-		s.Audit(r, r.Pattern, fmt.Sprintf("track=%d team=%d member=%d submission=%d decision=%q", t.ID, id, raceID(r.PostFormValue("user")), raceID(r.PostFormValue("submission")), r.PostFormValue("decision")))
+		if change.deletedVideo != "" {
+			video.RemoveFiles(s.VideoDir, change.deletedVideo)
+		}
 		dst := "/races"
 		if strings.HasSuffix(r.URL.Path, "/score") || strings.HasSuffix(r.URL.Path, "/entries") || strings.HasSuffix(r.URL.Path, "/submit") {
 			dst = r.URL.Path
@@ -90,7 +103,7 @@ func (s *raceApp) change(fn raceChange) http.HandlerFunc {
 	}
 }
 
-func (s *raceApp) register(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int64, error) {
+func (s *raceApp) register(r *http.Request, tx *raceTx, e race, t raceTrack) (int64, error) {
 	if !e.Open() {
 		return 0, raceProblem("不在报名时间内")
 	}
@@ -182,7 +195,7 @@ func (s *raceApp) register(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int
 	return id, nil
 }
 
-func (s *raceApp) removeMember(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int64, error) {
+func (s *raceApp) removeMember(r *http.Request, tx *raceTx, e race, t raceTrack) (int64, error) {
 	ctx := r.Context()
 	id := raceID(r.PostFormValue("team"))
 	uid := raceID(r.PostFormValue("user"))
@@ -210,8 +223,8 @@ func (s *raceApp) removeMember(r *http.Request, tx pgx.Tx, e race, t raceTrack) 
 
 var raceNumber = regexp.MustCompile(`^-?[0-9]{1,9}([.][0-9]{1,3})?$`)
 
-func (s *raceApp) score(r *http.Request, tx pgx.Tx, e race, t raceTrack) (int64, error) {
-	if r.PostFormValue("submission") != "" {
+func (s *raceApp) score(r *http.Request, tx *raceTx, e race, t raceTrack) (int64, error) {
+	if r.PostFormValue("submission") != "" || r.PostFormValue("decision") != "" {
 		return s.moderateSubmission(r, tx, t)
 	}
 	if e.Xinda {

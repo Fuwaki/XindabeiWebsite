@@ -23,6 +23,7 @@ func TestSubmissionLatest(t *testing.T) {
 		return requestAs(t, a, h, user, path, v, status)
 	}
 	form := url.Values{"title": {"无裁判校赛"}, "start": {"2020-01-01T09:00"}, "end": {"2098-12-25T08:00"}, "min": {"1"}, "max": {"2"}, "track": {"赛道"}, "unit": {"s"}, "order": {"asc"}, "board": {"on"}, "self_submit": {"on"}, "submit_start": {"2020-01-01T09:00"}, "submit_end": {"2098-12-25T08:00"}, "submit_limit": {"2"}}
+	form.Set("public_videos", "on")
 	run(1, "/races/new", form, 303)
 	run(2, "/tracks/1/signup", url.Values{"team": {"甲队"}, "name1": {"成员2"}, "student_id1": {"025-a2"}, "name2": {"成员3"}, "student_id2": {"025-a3"}}, 303)
 	run(4, "/tracks/1/signup", url.Values{"team": {"乙队"}, "name1": {"成员4"}, "student_id1": {"025-a4"}}, 303)
@@ -47,7 +48,7 @@ func TestSubmissionLatest(t *testing.T) {
 	add(2, 2, true)
 	post := func(user, team, n int, score string, want int) {
 		t.Helper()
-		run(user, "/tracks/1/submit", url.Values{"score": {score}, "team": {fmt.Sprint(team)}, "video": {video(n)}}, want)
+		run(user, "/tracks/1/submit", url.Values{"score": {score}, "team": {fmt.Sprint(team)}, "video": {video(n)}, "consent": {"on"}}, want)
 	}
 	if !strings.Contains(run(3, "/tracks/1/submit", nil, 200), video(1)) {
 		t.Fatal("pending video missing")
@@ -136,6 +137,20 @@ func TestSubmissionLatest(t *testing.T) {
 	check("15.601", 3)
 	run(1, "/tracks/1/score", url.Values{"team": {"1"}, "score": {"20"}}, 303)
 	check("20", 0)
+	decision.Set("decision", "delete")
+	decision.Set("submission", "1") // voided but still counted
+	run(2, "/tracks/1/score", decision, 403)
+	post(2, 1, 4, "10", 400)
+	run(1, "/tracks/1/score", decision, 303)
+	check("20", 0)
+	run(1, "/tracks/1/score", decision, 404)
+	if html := run(3, "/tracks/1/submit", nil, 200); strings.Contains(html, video(1)) || !strings.Contains(html, "已提交 1 / 2 次") {
+		t.Fatal("deletion must remove the video and refund exactly one team attempt")
+	}
+	post(2, 1, 4, "10", 303)
+	check("10", 4)
+	add(5, 1, true)
+	post(3, 1, 5, "9", 400)
 	run(1, "/tracks/1/score", url.Values{"team": {"1"}, "score": {""}}, 303)
 	check("", 0)
 	form.Set("submit_end", "2020-02-02T10:00")
