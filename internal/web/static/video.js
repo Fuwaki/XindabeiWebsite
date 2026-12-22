@@ -84,14 +84,42 @@ for(const box of root.querySelectorAll('[data-video]')){
   }
   return false;
  }
- async function compress(file){
-  const result=await convert(file,false);
-  if(result)return result;
-  const retry=await convert(file,true);
-  if(!retry)throw new VideoError('压缩后视频全黑，未上传。请检查原片，换用其他设备或导出为 H.264 MP4 后重试。');
-  return retry;
+ const blackMessage='压缩后视频全黑，未上传。请检查原片，换用其他设备或导出为 H.264 MP4 后重试。';
+ async function wasmEncode(options){
+  if(!globalThis.Worker||!globalThis.WebAssembly)
+   throw new VideoError('本机不支持 WebCodecs 或 FFmpeg WASM，请更新浏览器或更换设备。');
+  note.textContent='正在从 jsDelivr 加载 FFmpeg WASM（首次约 32 MB），原片仅在本机处理…';
+  progress.hidden=true;
+  const worker=new Worker(box.dataset.worker);
+  let timer;
+  try{
+   return await new Promise((resolve,reject)=>{
+    const fail=()=>reject(new VideoError('FFmpeg WASM 未能完成压缩，请检查网络或更换设备，未上传原片。'));
+    timer=setTimeout(fail,180000);
+    worker.onerror=fail;
+    worker.onmessageerror=fail;
+    worker.onmessage=({data})=>{
+     clearTimeout(timer);
+     if(data.error)return reject(new VideoError(data.error));
+     if(data.black)return reject(new VideoError(blackMessage));
+     if(data.buffer)return resolve(data.buffer);
+     timer=setTimeout(fail,180000);
+     if(data.checking){
+      note.textContent='正在检查压缩后的视频画面…';
+     }else{
+      progress.hidden=false;
+      progress.value=data.percent;
+      note.textContent=`正在本机使用 FFmpeg WASM 压缩 ${data.percent}% · 请勿关闭页面`;
+     }
+    };
+    worker.postMessage(options);
+   });
+  }finally{
+   clearTimeout(timer);
+   worker.terminate();
+  }
  }
- async function convert(file,software){
+ async function compress(file){
   if(!file.size||file.size>500*MiB)throw new VideoError('请选择不超过 500 MiB 的视频');
   note.textContent='正在本机检查视频，不会上传原片…';
   const {Input,BlobSource,BufferSource,MP4,QTFF,Output,Mp4OutputFormat,BufferTarget,
@@ -99,59 +127,80 @@ for(const box of root.querySelectorAll('[data-video]')){
   const source=new Input({formats:[MP4,QTFF],source:new BlobSource(file)});
   try{
    const track=await source.getPrimaryVideoTrack();
-   if(!track||!['avc','hevc'].includes(await track.getCodec())||!await track.canDecode())
-    throw new VideoError('无法解码此视频，请改用本机支持的 H.264 MP4 视频');
+   if(!track||!['avc','hevc'].includes(await track.getCodec()))
+    throw new VideoError('无法解码此视频，请使用 H.264 或 H.265 编码的 MP4 或 MOV 视频');
    const duration=await track.computeDuration()-await track.getFirstTimestamp();
    if(!(duration>0&&duration<=seconds))throw new VideoError(`视频时长须大于零且不超过 ${seconds} 秒`);
    const w=await track.getDisplayWidth(),h=await track.getDisplayHeight();
    const scale=Math.min(1,1280/Math.max(w,h),720/Math.min(w,h));
    const even=n=>Math.max(2,2*Math.floor(n*scale/2));
+   const width=even(w),height=even(h);
    const audioTrack=await source.getPrimaryAudioTrack();
-   const audio={numberOfChannels:1,sampleRate:48000,quality:new Quality({bitrate:64000})};
-   if(audioTrack){
-    audio.codec=await getFirstEncodableAudioCodec(['aac','opus'],audio);
-    if(!audio.codec||!await audioTrack.canDecode())throw new VideoError('本机无法处理此音轨，请改用带 AAC 音轨的 MP4 视频');
-   }
    // Reserve headroom for audio, MP4 headers and variable-rate encoder overshoot.
    const bitrate=Math.floor(Math.min(kbps*1000,Math.max(300000,file.size*8/duration))*0.82)-(audioTrack?64000:0);
-   const target=new BufferTarget();
-   target.on('write',({end})=>{
-    if(end>80*MiB)throw new VideoError('压缩后超过 80 MiB，请降低拍摄码率或缩短视频');
-   });
-   const output=new Output({format:new Mp4OutputFormat({fastStart:false}),target});
-   const conversion=await Conversion.init({
-    input:source,output,tracks:'primary',copy:false,tags:{},showWarnings:false,
-    video:{codec:'avc',width:even(w),height:even(h),fit:'contain',allowTransformationMetadata:false,
-     frameRate:25,quality:new Quality({bitrate}),hardwareAcceleration:software?'prefer-software':'no-preference'},audio
-   });
-   if(!conversion.isValid||!conversion.utilizedTracks.includes(track)||
-      (audioTrack&&!conversion.utilizedTracks.includes(audioTrack)))
-    throw new VideoError('浏览器无法完整压缩此视频，请更换视频格式或设备');
    progress.max=100;
-   progress.value=0;
-   progress.hidden=false;
    progress.setAttribute('aria-label','本机压缩进度');
-   const action=software?'检测到黑屏，正在兼容模式下重新压缩':'正在本机压缩';
-   note.textContent=action+'，请勿关闭页面…';
-   conversion.onProgress=fraction=>{
-    const percent=Math.floor(fraction*100);
-    if(progress.value!==percent){
-     progress.value=percent;
-     note.textContent=`${action} ${percent}% · 原片 ${size(file.size)}`;
+   async function validate(buffer,checkFrames){
+    if(buffer.byteLength>=80*MiB||buffer.byteLength>duration*250000+65536)
+     throw new VideoError('压缩结果过大，请降低拍摄码率或缩短视频后重试');
+    const result=new Input({formats:[MP4],source:new BufferSource(buffer)});
+    try{
+     const video=await result.getPrimaryVideoTrack();
+     if(!video||Math.abs(await video.computeDuration()-duration)>0.12||
+        (audioTrack&&!await result.getPrimaryAudioTrack()))
+      throw new VideoError('压缩后视频不完整，请更换视频后重试');
+     note.textContent='正在检查压缩后的视频画面…';
+     return !checkFrames||await hasPicture(video,VideoSampleSink);
+    }finally{result.dispose()}
+   }
+   async function nativeEncode(){
+    if(!globalThis.VideoEncoder||!globalThis.VideoDecoder||!globalThis.VideoFrame||
+       !globalThis.OffscreenCanvas||!await track.canDecode())return null;
+    const audio={numberOfChannels:1,sampleRate:48000,quality:new Quality({bitrate:64000})};
+    if(audioTrack){
+     if(!globalThis.AudioEncoder||!globalThis.AudioDecoder||!await audioTrack.canDecode())return null;
+     audio.codec=await getFirstEncodableAudioCodec(['aac','opus'],audio);
+     if(!audio.codec)return null;
     }
-   };
-   await conversion.execute();
-   const buffer=target.buffer;
-   if(buffer.byteLength>80*MiB||buffer.byteLength>duration*250000+65536)
-    throw new VideoError('压缩结果过大，请降低拍摄码率或缩短视频后重试');
-   const result=new Input({formats:[MP4],source:new BufferSource(buffer)});
-   try{
-    const video=await result.getPrimaryVideoTrack();
-    if(!video||Math.abs(await video.computeDuration()-duration)>0.12)
-     throw new VideoError('压缩后视频不完整，请更换视频后重试');
-    note.textContent='正在检查压缩后的视频画面…';
-    if(!await hasPicture(video,VideoSampleSink))return null;
-   }finally{result.dispose()}
+    for(const software of [false,true]){
+     const target=new BufferTarget();
+     target.on('write',({end})=>{
+      if(end>80*MiB)throw new VideoError('压缩后超过 80 MiB，请降低拍摄码率或缩短视频');
+     });
+     const output=new Output({format:new Mp4OutputFormat({fastStart:false}),target});
+     const conversion=await Conversion.init({
+      input:source,output,tracks:'primary',copy:false,tags:{},showWarnings:false,
+      video:{codec:'avc',width,height,fit:'contain',allowTransformationMetadata:false,
+       frameRate:25,quality:new Quality({bitrate}),hardwareAcceleration:software?'prefer-software':'no-preference'},audio
+     });
+     if(!conversion.isValid||!conversion.utilizedTracks.includes(track)||
+        (audioTrack&&!conversion.utilizedTracks.includes(audioTrack)))return null;
+     progress.value=0;
+     progress.hidden=false;
+     const action=software?'检测到黑屏，正在兼容模式下重新压缩':'正在本机压缩';
+     note.textContent=action+'，请勿关闭页面…';
+     conversion.onProgress=fraction=>{
+      const percent=Math.floor(fraction*100);
+      if(progress.value!==percent){
+       progress.value=percent;
+       note.textContent=`${action} ${percent}% · 原片 ${size(file.size)}`;
+      }
+     };
+     await conversion.execute();
+     if(await validate(target.buffer,true))return target.buffer;
+    }
+    throw new VideoError(blackMessage);
+   }
+   let buffer;
+   try{buffer=await nativeEncode()}
+   catch(err){
+    // Some devices advertise WebCodecs but fail when configuring the real stream.
+    if(err instanceof VideoError)throw err;
+   }
+   if(!buffer){
+    buffer=await wasmEncode({file,width,height,bitrate,seconds,video:track.number-1,audio:audioTrack?audioTrack.number-1:null});
+    await validate(buffer,false);
+   }
    // Never resume with bytes from a different encode of the same source.
    const hash=await crypto.subtle.digest('SHA-256',buffer);
    const fingerprint=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');

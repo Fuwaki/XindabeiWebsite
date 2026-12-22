@@ -37,7 +37,7 @@ func seedUsers(t *testing.T, a *web.App, n int) {
 	}
 }
 func browserChecked(r *http.Request) {
-	r.AddCookie(&http.Cookie{Name: "sc_codec", Value: "avc1"})
+	r.AddCookie(&http.Cookie{Name: "sc_browser", Value: "ok"})
 }
 
 func requestAs(t *testing.T, a *web.App, h http.Handler, id int, path string, values url.Values, want int) string {

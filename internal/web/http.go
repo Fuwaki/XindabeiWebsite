@@ -203,6 +203,10 @@ func (a *App) Handler(features ...Register) http.Handler {
 			if r.URL.RequestURI() == assets[name] {
 				h.Set("Cache-Control", "public,max-age=31536000,immutable")
 			}
+			// Only the compression worker may load the pinned CDN core and run WASM.
+			if name == "video-worker.js" {
+				h.Set("Content-Security-Policy", "default-src 'none'; script-src blob: 'wasm-unsafe-eval'; connect-src https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/; frame-ancestors 'none'")
+			}
 			http.ServeFileFS(w, r, files, "static/"+name)
 			return
 		}
@@ -226,11 +230,9 @@ func (a *App) Handler(features ...Register) http.Handler {
 			w.WriteHeader(204)
 			return
 		}
-		// A compatibility hint, not a credential. Keep all authorization and
-		// upload limits independent of the browser's codec probe.
-		if c, err := r.Cookie("sc_codec"); err != nil || c.Value != "avc1" {
+		if c, err := r.Cookie("sc_browser"); err != nil || c.Value != "ok" {
 			if r.Method == "POST" {
-				Fail(w, r, 403, "请刷新页面，重新检测浏览器的视频压缩能力")
+				Fail(w, r, 403, "请启用 JavaScript 和 Cookie 后刷新页面")
 				return
 			}
 			h.Set("Content-Type", "text/html; charset=utf-8")

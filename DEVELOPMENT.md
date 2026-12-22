@@ -66,7 +66,7 @@ go build -o .local/smartcar.exe .
 ## 验收与发布
 
 1. 运行 `go vet ./...` 和 `go test -count=1 ./...`。设置 TEST_DATABASE_URL 指向**独立测试库**，账号要能创建模式。未设置时涉及数据库的测试会跳过。每次测试创建独立随机模式并清理。
-2. 浏览器回归还需要 Node、playwright-core 和匹配的浏览器。设置 TEST_BROWSER=msedge 后运行 `go test -run TestBrowserForms -count=1 .`。安装视频工具后会覆盖视频提交、跨页实时更新和分段读取。
+2. 浏览器回归还需要 Node、playwright-core 和匹配的浏览器。设置 TEST_BROWSER=msedge 后运行 `go test -run TestBrowserForms -count=1 .`。安装视频工具后会覆盖视频提交、跨页实时更新和分段读取。另设 `TEST_FFMPEG_WASM=1` 可在禁用 WebCodecs 后从 jsDelivr 实际加载 FFmpeg 并验证本机压缩、上传和成片；`TEST_WASM_VIDEO` 可指定本地测试视频。
 3. 人工验收时创建一场开启无裁判模式和实时排行榜的比赛，确保提交时间覆盖当前时间。报名后上传短视频，连续提交两个不同成绩，普通赛确认第二次成绩覆盖首次。信达杯确认较慢成绩不会覆盖较快成绩，作废最快成绩后回退到下一条有效记录。另用无榜单查看权限的非队员账号确认无法观看。
 4. 标准发布包面向 Linux x64。Windows 校园网单机运维参考 deploy/campus-windows/。更新 VERSION 后在 Linux 运行 `sh build.sh`。部署、升级、回退、SSE 压测和备份详见 [README.md](README.md)。如需重新交接，工作区提交到 main 后运行 `python3 tools/handoff.py`（Python 3.10+）。
 

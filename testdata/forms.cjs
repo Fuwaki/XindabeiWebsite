@@ -7,7 +7,7 @@ const fs=require('node:fs');
  const browser=await chromium.launch({channel:process.env.TEST_BROWSER,
   args:['--no-proxy-server','--host-resolver-rules=MAP contest.invalid 127.0.0.1']});
  try{
-  // Non-loopback HTTP has no secure-context WebCodecs, even on modern Chromium.
+  // The fallback still requires a secure context.
   const insecure=await browser.newPage();
   await insecure.goto(`http://contest.invalid:${new URL(addr).port}/register`);
   await insecure.getByText('当前连接不安全',{exact:false}).waitFor({timeout:5000});
@@ -20,6 +20,11 @@ const fs=require('node:fs');
   await disabled.close();
   const context=await browser.newContext({viewport:{width:375,height:812}});
   const page=await context.newPage();
+  const cdn='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.';
+  const downloads=[];
+  context.on('request',req=>{
+   if(req.url().startsWith(cdn))downloads.push(req.url());
+  });
   page.setDefaultTimeout(4500);
   const errors=[];
   page.on('pageerror',err=>errors.push(err.message));
@@ -242,6 +247,59 @@ const fs=require('node:fs');
    assert.match(await page.innerText('main'),/已提交 0 \//);
    assert.doesNotMatch(await page.innerText('main'),/17\.321/);
    await board.close();
+   assert.deepEqual(downloads,[],'WebCodecs should not download FFmpeg');
+
+   // Start without a compatibility cookie, even on an authenticated browser.
+   await context.clearCookies({name:'sc_browser'});
+   await page.addInitScript(()=>{
+    for(const name of ['VideoEncoder','VideoDecoder','VideoFrame','AudioEncoder','AudioDecoder','AudioData','OffscreenCanvas'])
+     Reflect.deleteProperty(window,name);
+   });
+   await page.goto(addr+'/tracks/1/submit');
+   await pick.waitFor();
+   assert.equal(await page.evaluate(()=>typeof VideoEncoder),'undefined');
+   assert.deepEqual(downloads,[],'Opening the form must not load the CDN');
+   const failed=route=>route.abort('failed');
+   await context.route(cdn+'*',failed);
+   const beginCount=starts.length;
+   await pick.setInputFiles(black);
+   await page.waitForSelector('[data-video] [role=status]:not([aria-busy])');
+   assert.match(await note.innerText(),/jsDelivr.*未上传/);
+   assert.equal(starts.length,beginCount);
+   assert.ok(await page.locator('main button[type=submit]').isDisabled());
+   await context.unroute(cdn+'*',failed);
+   if(process.env.TEST_FFMPEG_WASM==='1'){
+    downloads.length=0;
+    const done=()=>page.waitForSelector('[data-video] [role=status]:not([aria-busy])',{timeout:240000});
+    await pick.setInputFiles(black);
+    await done();
+    assert.match(await note.innerText(),/全黑，未上传/);
+    assert.equal(starts.length,beginCount);
+    assert.deepEqual(downloads.sort(),[cdn+'js',cdn+'wasm']);
+    const sample=process.env.TEST_WASM_VIDEO||process.argv[2];
+    const probe=path=>JSON.parse(require('node:child_process').execFileSync('ffprobe',
+     ['-v','error','-show_streams','-of','json',path])).streams;
+    const source=probe(sample);
+    const inputVideo=source.find(s=>s.codec_type==='video');
+    await pick.setInputFiles(sample);
+    await done();
+    assert.match(await note.innerText(),/视频已就绪/);
+    assert.equal(starts.length,beginCount+1);
+    const preview=await page.locator('[data-video] a').getAttribute('href');
+    const result=await page.request.get(addr+preview);
+    assert.equal(result.status(),200);
+    const output=process.argv[2]+'.wasm.mp4';
+    fs.writeFileSync(output,await result.body());
+    const streams=probe(output);
+    const video=streams.find(s=>s.codec_type==='video');
+    const rotated=inputVideo.side_data_list?.some(s=>Math.abs(s.rotation)===90);
+    assert.equal(video.codec_name,'h264');
+    assert.equal(video.height>video.width,rotated?inputVideo.width>inputVideo.height:inputVideo.height>inputVideo.width);
+    assert.ok(Math.abs(video.duration-inputVideo.duration)<0.15);
+    assert.equal(streams.some(s=>s.codec_type==='audio'),source.some(s=>s.codec_type==='audio'));
+    console.log(`FFmpeg WASM: ${await note.innerText()}；服务器成片 ${video.width}x${video.height}, ${video.duration}s, ${video.avg_frame_rate} fps`);
+    if(process.env.TEST_SCREENSHOTS)await page.screenshot({path:'.local/wasm-ready.png',fullPage:true});
+   }
   }
   assert.deepEqual(errors,[]);
  }finally{await browser.close()}
