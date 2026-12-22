@@ -1,7 +1,3 @@
-@view-transition {
-  navigation: auto;
-}
-
 :root {
   color-scheme: light;
   interpolate-size: allow-keywords;
