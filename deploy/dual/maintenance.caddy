@@ -1,0 +1,24 @@
+# Import before the proxy handlers. Caddy 2.6 uses {args.0}.
+@maintenance file {
+	root /var/lib/smartcar-maintenance
+	try_files /{args.0}.manual /{args.0}.deploy
+}
+handle @maintenance {
+	header {
+		Cache-Control "no-store"
+		Retry-After "30"
+		X-Robots-Tag "noindex, nofollow"
+		Content-Security-Policy "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"
+	}
+	@write not method GET HEAD
+	method @write GET
+	request_header -Range
+	request_header -If-None-Match
+	request_header -If-Modified-Since
+	rewrite * /maintenance.html
+	file_server {
+		root /var/lib/smartcar-maintenance
+		disable_canonical_uris
+		status 503
+	}
+}

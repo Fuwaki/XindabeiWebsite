@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="refresh" content="30">
+<title>网站维护中 · 湖南科技大学信息学院智能车竞赛系统</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#faf9f5;color:#202528;font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+header{display:flex;align-items:center;gap:12px;margin:0 clamp(18px,5vw,84px);height:76px;border-bottom:1px solid #d7d8d2;font-size:clamp(13px,2.8vw,16px);font-weight:650}
+header:before{content:"";width:24px;height:24px;background:conic-gradient(#26292a 25%,transparent 0 50%,#26292a 0 75%,transparent 0) 0 0/12px 12px}
+main{min-height:calc(100vh - 76px);min-height:calc(100svh - 76px);display:grid;place-content:center;text-align:center;padding:42px 20px max(76px,14vh)}
+svg{margin:auto;color:#b96a09}
+h1{font-size:clamp(36px,5vw,54px);letter-spacing:.04em;line-height:1.2;margin:24px 0 15px}
+p{font-size:clamp(15px,2.8vw,18px);line-height:1.7;margin:0;color:#525858}
+.timer{font-size:14px;color:#676d6b;margin-top:9px;font-variant-numeric:tabular-nums}
+a{justify-self:center;background:#202528;color:white;padding:13px 30px;border-radius:8px;text-decoration:none;font-weight:600;margin-top:28px}
+a:hover{background:#42494a}
+a:focus-visible{outline:3px solid #b96a09;outline-offset:4px}
+</style>
+</head>
+<body>
+<header>湖南科技大学 · 信息学院智能车竞赛系统</header>
+<main>
+  <svg width="68" height="68" viewBox="0 0 68 68" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+    <circle cx="34" cy="34" r="30" fill="#fff1d9"/>
+    <path d="M34 15v19l13 8"/>
+  </svg>
+  <h1>网站维护中</h1>
+  <p>系统正在进行升级维护，请稍后再试。</p>
+  <p class="timer">页面将在 <span id="seconds">30</span> 秒后自动刷新</p>
+  <a href="/" id="refresh">立即刷新</a>
+</main>
+<script>
+// Navigate with GET instead of resubmitting a form that reached the maintenance page.
+document.getElementById('refresh').href = location.href;
+const end = Date.now() + 30000;
+setInterval(() => {
+  document.getElementById('seconds').textContent = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+}, 1000);
+</script>
+</body>
+</html>

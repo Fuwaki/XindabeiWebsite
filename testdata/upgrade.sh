@@ -40,7 +40,9 @@ sandbox() {
         -e "s|5432|$pgport|g;s|8090|$webport|g;s|PATH=/usr/sbin|PATH=$tools:$pgbin:/usr/sbin|" \
         -e '/^\[ "$(id -u)"/d; /^\[\[ \$EUID == 0 /d' "$1"
 }
-sandbox deploy/dual/upgrade.sh > "$box/upgrade.sh"
+mkdir "$box/maintenance"
+sed -e "s|/var/lib/smartcar-maintenance|$box/maintenance|" -e 's/[$]EUID != 0 || //' deploy/dual/maintenance.sh > "$tools/smartcar-maintenance"
+sandbox deploy/dual/upgrade.sh | sed -e "s|/usr/local/sbin/smartcar-maintenance|$tools/smartcar-maintenance|" -e '/^sleep 3$/d' > "$box/upgrade.sh"
 sandbox "$release/install.sh" > "$box/installer"
 mv "$box/installer" "$release/install.sh"
 manifest() {
@@ -90,6 +92,7 @@ service_control "$box" "$bin" "$conf" > "$tools/systemctl"
     printf '#!/bin/bash\nset -eu\nbox=%q\ndump=%q\n' "$box" "$(command -v pg_dump)"
     cat <<'EOF'
 [[ ! -e $box/pid ]] || exit 2
+[[ -e $box/maintenance/main.deploy ]] || exit 3
 case $(cat "$box/mode") in
     fail) exit 1 ;;
     corrupt) echo broken; exit 0 ;;
@@ -106,6 +109,7 @@ reject() {
     if upgrade; then echo "unexpected upgrade success" >&2; exit 1; fi
     cmp "$box/old" "$bin"
     cmp "$box/old-unit" "$unit"
+    [[ ! -e $box/maintenance/main.deploy ]]
     SMARTCAR_CONFIG="$box/saved" "$bin" probe
 }
 freeze=$box/etc/smartcar/deploy-freeze
@@ -150,7 +154,10 @@ copies=("$store"/smartcar-*)
 mkdir "$store/smartcar-unrelated"
 touch "$store/smartcar-unrelated/keep"
 for i in {0..8}; do cp -r "${copies[0]}" "$store/smartcar-20000101T00000000000000${i}Z"; done
+"$tools/smartcar-maintenance" on
 upgrade
+[[ -e $box/maintenance/main.manual && ! -e $box/maintenance/main.deploy ]]
+"$tools/smartcar-maintenance" off
 cmp "$release/smartcar-linux-x64" "$bin"
 cmp "$release/smartcar.service" "$unit"
 cmp "$conf" "$box/saved"

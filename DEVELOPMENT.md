@@ -86,6 +86,14 @@ go build -o .local/smartcar.exe .
 
 本地可用非 root 用户运行 `sh build.sh "test-$(git rev-parse HEAD)" && bash testdata/upgrade.sh`，需本机 PostgreSQL 服务端及客户端工具。脚本使用临时集群和隔离安装路径，不访问已安装的服务。
 
+### 维护模式
+
+先在服务器执行 `sudo bash deploy/dual/install-maintenance.sh`。`deploy/dual/Caddyfile` 已包含维护规则；已有站点只需在正式域名块内、所有代理处理器之前加入 `import /etc/caddy/smartcar-maintenance.caddy main`，开发站同理，将 `main` 改为 `dev`。验证配置并重载一次 Caddy。文件开关不需要再次重载。
+
+`sudo smartcar-maintenance on` 开启正式站维护，`status` 查看，`off` 解除。开发站在命令末尾加 `dev`。维护期间新请求返回 503，浏览器每 30 秒重试；回环地址上的 `smartcar probe` 不经过 Caddy。已建立的连接不会被开关强制中断。
+
+正式自动升级使用独立的部署标记，成功或旧版本恢复就绪时清除，不影响手动维护。若恢复失败，修复并核实 `sudo smartcar probe` 及业务数据后，确认没有正在部署的任务，再执行 `sudo smartcar-maintenance end main`。已安装部署入口的服务器还需更新受信任的 `/usr/local/lib/smartcar/upgrade.sh`。
+
 ### 运维边界
 
 - 当前采用单实例，SSE 广播和注册验证码在进程内。1000 连接测试在本机完成，公网限速、并发转码和实际机器的内存峰值需在目标环境验收。

@@ -81,6 +81,7 @@ previous=$(sha256sum "$bin" "$unit")
 install -d -m 0700 "$store"
 pending=$(mktemp -d "$store/.partial.XXXXXXXXXX")
 paused=no
+maintenance=/usr/local/sbin/smartcar-maintenance
 backup=
 prune() {
     local dir i
@@ -105,6 +106,13 @@ cleanup() {
     if [[ $paused == yes ]]; then
         if sha256sum --check --status <<< "$previous"; then
             systemctl start smartcar || echo "正式站启动失败，请检查 journalctl -u smartcar" >&2
+            for ((i=0; i<15; i++)); do
+                if app "$bin" probe >/dev/null 2>&1; then
+                    "$maintenance" end main
+                    break
+                fi
+                sleep 1
+            done
         else
             echo "原程序或服务文件未恢复，请人工检查 $state/last-good" >&2
         fi
@@ -120,7 +128,10 @@ trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 trap '' PIPE
 unfrozen
+"$maintenance" begin main
 paused=yes
+# Let in-flight writes finish before stopping the workers for the snapshot.
+sleep 3
 systemctl stop smartcar
 stamp=$(date -u +%Y%m%dT%H%M%S%NZ)
 db pg_dump -w -Fc > "$pending/database.dump"
@@ -136,3 +147,4 @@ unfrozen
 trap '' HUP INT TERM
 app sh ./install.sh update
 paused=no
+"$maintenance" end main

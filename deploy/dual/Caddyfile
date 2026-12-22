@@ -11,6 +11,7 @@
 }
 
 contest.example.com {
+	import /etc/caddy/smartcar-maintenance.caddy main
 	import smartcar_dual 127.0.0.1:8090
 }
 
@@ -20,5 +21,6 @@ dev.example.com {
 		developer {$SMARTCAR_DEV_HASH}
 	}
 	request_header -Authorization
+	import /etc/caddy/smartcar-maintenance.caddy dev
 	import smartcar_dual 127.0.0.1:8091
 }
