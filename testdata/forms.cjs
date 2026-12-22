@@ -166,6 +166,13 @@ const fs=require('node:fs');
    await pick.setInputFiles({name:'bad.mp4',mimeType:'video/mp4',buffer:Buffer.from('broken video')});
    await page.waitForSelector('[data-video] [role=status]:not([aria-busy])');
    assert.match(await note.innerText(),/压缩失败|无法解码/);
+   const black=process.argv[2]+'.black.mp4';
+   require('node:child_process').execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=black:s=320x180:d=1',
+    '-f','lavfi','-i','sine=duration=1','-threads','1','-c:v','libx264','-c:a','aac',black]);
+   await pick.setInputFiles(black);
+   await page.waitForSelector('[data-video] [role=status]:not([aria-busy])',{timeout:15000});
+   assert.match(await note.innerText(),/全黑，未上传/);
+   if(process.env.TEST_SCREENSHOTS)await page.screenshot({path:'.local/black-video.png',fullPage:true});
    assert.equal(starts.length,0);
    assert.ok(await page.locator('main button[type=submit]').isDisabled());
    // Drop the second slice. Retry must send exactly the missing suffix.

@@ -52,7 +52,8 @@ for(const box of root.querySelectorAll('[data-video]')){
    throw Error(res.status===403?'登录已过期，请重新登录后续传':'无法连接视频服务，请稍后重试');
   }
   const data=await res.json();
-  if(!res.ok||data.error)throw Error(data.error||'视频上传失败');
+  if(res.ok&&data.error)throw new VideoError(data.error);
+  if(!res.ok)throw Error(data.error||'视频上传失败');
   return data;
  }
  async function poll(id,summary=''){
@@ -67,11 +68,34 @@ for(const box of root.querySelectorAll('[data-video]')){
   }
  }
  class VideoError extends Error {}
+ // Inspect the encoded MP4, not the source. Stop at the first visible frame;
+ // a black intro alone must not cause a retry or rejection.
+ async function hasPicture(video,VideoSampleSink){
+  const ctx=new OffscreenCanvas(64,36).getContext('2d',{willReadFrequently:true});
+  const sink=new VideoSampleSink(video);
+  for await(const frame of sink.samples()){
+   try{
+    frame.draw(ctx,0,0,64,36);
+    const pixels=ctx.getImageData(0,0,64,36).data;
+    for(let i=0;i<pixels.length;i+=4){
+     if(pixels[i]>3||pixels[i+1]>3||pixels[i+2]>3)return true;
+    }
+   }finally{frame.close()}
+  }
+  return false;
+ }
  async function compress(file){
+  const result=await convert(file,false);
+  if(result)return result;
+  const retry=await convert(file,true);
+  if(!retry)throw new VideoError('压缩后视频全黑，未上传。请检查原片，换用其他设备或导出为 H.264 MP4 后重试。');
+  return retry;
+ }
+ async function convert(file,software){
   if(!file.size||file.size>500*MiB)throw new VideoError('请选择不超过 500 MiB 的视频');
   note.textContent='正在本机检查视频，不会上传原片…';
   const {Input,BlobSource,BufferSource,MP4,QTFF,Output,Mp4OutputFormat,BufferTarget,
-   Conversion,Quality,getFirstEncodableAudioCodec}=await import(box.dataset.codecs);
+   Conversion,Quality,VideoSampleSink,getFirstEncodableAudioCodec}=await import(box.dataset.codecs);
   const source=new Input({formats:[MP4,QTFF],source:new BlobSource(file)});
   try{
    const track=await source.getPrimaryVideoTrack();
@@ -98,7 +122,7 @@ for(const box of root.querySelectorAll('[data-video]')){
    const conversion=await Conversion.init({
     input:source,output,tracks:'primary',copy:false,tags:{},showWarnings:false,
     video:{codec:'avc',width:even(w),height:even(h),fit:'contain',allowTransformationMetadata:false,
-     frameRate:25,quality:new Quality({bitrate})},audio
+     frameRate:25,quality:new Quality({bitrate}),hardwareAcceleration:software?'prefer-software':'no-preference'},audio
    });
    if(!conversion.isValid||!conversion.utilizedTracks.includes(track)||
       (audioTrack&&!conversion.utilizedTracks.includes(audioTrack)))
@@ -107,12 +131,13 @@ for(const box of root.querySelectorAll('[data-video]')){
    progress.value=0;
    progress.hidden=false;
    progress.setAttribute('aria-label','本机压缩进度');
-   note.textContent='正在本机压缩，请勿关闭页面…';
+   const action=software?'检测到黑屏，正在兼容模式下重新压缩':'正在本机压缩';
+   note.textContent=action+'，请勿关闭页面…';
    conversion.onProgress=fraction=>{
     const percent=Math.floor(fraction*100);
     if(progress.value!==percent){
      progress.value=percent;
-     note.textContent=`正在本机压缩 ${percent}% · 原片 ${size(file.size)}`;
+     note.textContent=`${action} ${percent}% · 原片 ${size(file.size)}`;
     }
    };
    await conversion.execute();
@@ -124,6 +149,8 @@ for(const box of root.querySelectorAll('[data-video]')){
     const video=await result.getPrimaryVideoTrack();
     if(!video||Math.abs(await video.computeDuration()-duration)>0.12)
      throw new VideoError('压缩后视频不完整，请更换视频后重试');
+    note.textContent='正在检查压缩后的视频画面…';
+    if(!await hasPicture(video,VideoSampleSink))return null;
    }finally{result.dispose()}
    // Never resume with bytes from a different encode of the same source.
    const hash=await crypto.subtle.digest('SHA-256',buffer);

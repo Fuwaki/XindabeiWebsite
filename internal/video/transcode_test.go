@@ -32,3 +32,32 @@ func TestVideoCompression(t *testing.T) {
 	}
 	t.Log("compressed bytes", s.Size())
 }
+
+func TestBlackVideoWithAudio(t *testing.T) {
+	for _, tool := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip(tool + " missing")
+		}
+	}
+	for _, tc := range []struct {
+		name, filter string
+		black        bool
+	}{
+		{"black", "color=black:s=320x180:d=1", true},
+		{"intro", "color=black:s=320x180:d=1,drawbox=x=0:y=0:w=60:h=60:color=white:t=fill:enable='gte(t,0.8)'", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			src := filepath.Join(dir, "in.mp4")
+			cmd := mediaCommand(t.Context(), "ffmpeg", "-v", "error", "-f", "lavfi", "-i", tc.filter,
+				"-f", "lavfi", "-i", "sine=duration=1", "-threads", "1", "-c:v", "libx264", "-c:a", "aac", src)
+			if output, err := cmd.CombinedOutput(); err != nil {
+				t.Fatal(err, string(output))
+			}
+			err := encode(t.Context(), settings{Seconds: 2, Kbps: 1000}, src, filepath.Join(dir, "out.mp4"))
+			if tc.black && (err == nil || !strings.Contains(err.Error(), "全黑")) || !tc.black && err != nil {
+				t.Fatalf("unexpected result: %v", err)
+			}
+		})
+	}
+}

@@ -109,5 +109,24 @@ func encode(parent context.Context, v settings, src, dst string) error {
 	if err != nil || stat.Size() >= maxOutput || actual+0.5 < duration || float64(stat.Size()*8) > actual*float64(v.Kbps*1000) {
 		return errors.New("压缩结果不完整或码率超限，请使用较低分辨率重试")
 	}
+	return checkPicture(ctx, dst)
+}
+
+// Decode the actual deliverable, stopping at the first non-black frame. Limited
+// range YUV uses Y=16 for black. A fade-in or a black leader is not a failure.
+func checkPicture(ctx context.Context, path string) error {
+	// The metadata filter's "less" comparison accepts equality on some FFmpeg
+	// versions. Use a strict expression so 100% black never reaches the output.
+	const filter = "blackframe=amount=0:threshold=19,metadata=mode=select:key=lavfi.blackframe.pblack:function=expr:value=100:expr='lt(VALUE1,VALUE2)',scale=1:1,format=gray"
+	c := mediaCommand(ctx, "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file",
+		"-threads", "1", "-f", "mov", "-enable_drefs", "0", "-i", path, "-map", "0:v:0", "-filter_threads", "1",
+		"-vf", filter, "-frames:v", "1", "-threads", "1", "-f", "rawvideo", "pipe:1")
+	pixel, err := c.Output()
+	if err != nil {
+		return errors.New("无法验证转码后的视频画面，请重新上传或联系管理员")
+	}
+	if len(pixel) == 0 {
+		return errors.New("转码后视频全黑，请检查原片，换用其他设备或导出为 H.264 MP4 后重新上传")
+	}
 	return nil
 }
