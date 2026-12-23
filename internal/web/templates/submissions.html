@@ -94,6 +94,17 @@
           <output>{{if .Score}}{{.Score}} {{.Unit}}{{else}}暂无{{end}}</output>
         </div>
         <progress class="meter" value="{{.Attempts}}" max="{{if gt .Limit 0}}{{.Limit}}{{else}}1{{end}}"></progress>
+        {{range .History}}{{if .Current}}
+        <form method="post" class="stack">
+          {{template "csrf" $}}<input type="hidden" name="team" value="{{.TeamID}}"><input type="hidden" name="submission" value="{{.ID}}">
+          <div class="spread">
+            <span class="small">当前视频{{if .Consent}}已授权公开{{else}}未授权公开{{end}}</span>
+            {{if .Consent}}<button name="decision" value="revoke">撤销公开授权</button>
+            {{else}}<button name="decision" value="grant" data-confirm="请确认全队及出镜者均同意在站内排行榜公开当前成绩的视频。">授权公开视频</button>{{end}}
+          </div>
+          <small class="muted">比赛开启视频公开后，已授权的上榜视频才会展示。修改授权不消耗提交次数。</small>
+        </form>
+        {{end}}{{end}}
       </div>
     </section>
     {{end}}
