@@ -26,9 +26,11 @@
 {{if or (eq .Active "tech") (eq .Active "docs")}}<link rel="stylesheet" href="{{asset "forum.css"}}">{{end}}
 {{if or (eq .Active "races") (eq .Active "boards") (eq .Active "submissions")}}<link rel="stylesheet" href="{{asset "race.css"}}">{{end}}
 {{if or (eq .Active "account") (eq .Active "admin")}}<link rel="stylesheet" href="{{asset "auth.css"}}">{{end}}
+{{with asset "scene.css"}}<link rel="stylesheet" href="{{.}}">{{end}}
 </head><body>
 {{template "browser_notice"}}
 <div id="site" hidden inert>
+<canvas id="scene-canvas" aria-hidden="true" hidden></canvas>
 <header class="bar"><div class="wrap top">
 <a class="brand" href="/" data-nav title="湖南科技大学 · {{siteName}}">{{siteName}}</a>
 <nav class="mainnav" aria-label="主导航">
@@ -60,5 +62,6 @@
   <div class="sheet-progress" id="sheet-progress" aria-hidden="true"></div>
   <div class="sheet-body" id="sheet-body"></div>
 </aside>
+{{with asset "scene.js"}}<script defer src="{{.}}"></script>{{end}}
 </body></html>{{end}}
 {{define "csrf"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}

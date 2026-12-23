@@ -144,6 +144,7 @@ function initModules(container){
   const c=window.scInitRace(container);
   if(typeof c==='function')fns.push(c);
  }
+ if(window.scInitScene)window.scInitScene(container);
  bindPasswordChecks(container);
  return ()=>fns.forEach(fn=>fn());
 }

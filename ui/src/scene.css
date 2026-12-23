@@ -1,0 +1,40 @@
+/* Scene stage. The canvas stays behind the document (negative z-index paints
+   above the page background and below all content), and the camera state
+   reaches the overlay through custom properties set from JavaScript.
+
+   The camera uses the individual transform properties (translate, rotate):
+   the rendered cards animate `transform` on entry, and an animation beats a
+   normal transform declaration, so a plain transform here would be ignored. */
+
+#scene-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.scene-on .scene-tilt {
+  translate: calc(var(--scene-x, 0) * -10px) calc(var(--scene-y, 0) * -6px);
+  transition: translate 0.16s linear;
+}
+
+.scene-on .poster-tracks {
+  perspective: 900px;
+}
+
+.scene-on .scene-card {
+  rotate: y calc(var(--scene-x, 0) * 2.4deg);
+  translate: 0 calc(var(--scene-y, 0) * -5px);
+  transition: rotate 0.16s linear, translate 0.16s linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene-on .scene-tilt,
+  .scene-on .scene-card {
+    rotate: none;
+    translate: none;
+    transition: none;
+  }
+}
