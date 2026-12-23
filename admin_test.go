@@ -93,6 +93,50 @@ func TestAdminBootstrap(t *testing.T) {
 		t.Fatal("password reset lost the administrator's name")
 	}
 }
+func TestAdminPasswordReset(t *testing.T) {
+	a := testkit.New(t)
+	seedUsers(t, a, 7)
+	ctx := t.Context()
+	if _, err := a.DB.Exec(ctx, `UPDATE users SET role='admin' WHERE id IN (2,3);
+ UPDATE users SET disabled=true WHERE id=7;
+ INSERT INTO user_permissions VALUES (2,'system.users',true),(3,'system.grant',true),
+ (5,'race.score',true),(6,'system.users',true);
+ INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(sha256('another device'),4,now()+interval '1 hour')`); err != nil {
+		t.Fatal(err)
+	}
+	h := routes(a)
+	reset := url.Values{"action": {"reset"}}
+	for _, tc := range []struct {
+		actor int
+		path  string
+	}{
+		{1, "/admin/users/1"}, {1, "/admin/users/7"},
+		{2, "/admin/users/1"}, {2, "/admin/users/2"}, {2, "/admin/users/3"},
+		{2, "/admin/users/5"}, {3, "/admin/users/4"}, {6, "/admin/users/4"},
+	} {
+		if strings.Contains(requestAs(t, a, h, tc.actor, tc.path, nil, 200), `value="reset"`) {
+			t.Fatalf("unexpected reset control for actor %d on %s", tc.actor, tc.path)
+		}
+		requestAs(t, a, h, tc.actor, tc.path, reset, 403)
+	}
+	requestAs(t, a, h, 4, "/admin/users/2", reset, 403)
+	password := requestAs(t, a, h, 2, "/admin/users/4", reset, 200)
+	requestAs(t, a, h, 4, "/account", nil, 303)
+	var ok bool
+	if err := a.DB.QueryRow(ctx, `SELECT temp_until BETWEEN now()+interval '23 hours 59 minutes' AND now()+interval '24 hours'
+ AND NOT EXISTS (SELECT 1 FROM sessions WHERE user_id=4)
+ AND (SELECT count(*) FROM audit_log WHERE action='重置密码')=1
+ AND EXISTS (SELECT 1 FROM audit_log WHERE actor=2 AND action='重置密码' AND detail='用户 #4')
+ FROM users WHERE id=4`).Scan(&ok); err != nil || !ok {
+		t.Fatal("reset expiry, session revocation or audit incorrect", err)
+	}
+	if strings.Contains(requestAs(t, a, h, 1, "/admin/log", nil, 200), password) || strings.Contains(requestAs(t, a, h, 2, "/admin/users/4", nil, 200), password) {
+		t.Fatal("temporary password disclosed again")
+	}
+	requestAs(t, a, h, 1, "/admin/users/3", reset, 200)
+	requestAs(t, a, h, 3, "/account", nil, 303)
+}
+
 func TestAdminGrants(t *testing.T) {
 	a := testkit.New(t)
 	a.ForumEnabled = true

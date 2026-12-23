@@ -2,15 +2,14 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
-	"golang.org/x/crypto/bcrypt"
 
+	"smartcar/internal/accounts"
 	"smartcar/internal/web"
 )
 
@@ -52,37 +51,32 @@ func adminCommand(ctx context.Context, a *web.App, args []string) (string, error
 	if len(args) == 3 {
 		login = strings.ToLower(strings.TrimSpace(args[2]))
 	}
-	password := rand.Text()
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
-		return "", err
-	}
-	err = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+	var password string
+	err := pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
 		var id int64
+		var err error
 		if args[1] == "init" {
-			err := tx.QueryRow(ctx, `INSERT INTO users(name,qq,role,grade,student_id,class,phone,password_hash,temp_until)
+			var hash string
+			password, hash, err = accounts.NewTemporaryPassword()
+			if err != nil {
+				return err
+			}
+			err = tx.QueryRow(ctx, `INSERT INTO users(name,qq,role,grade,student_id,class,phone,password_hash,temp_until)
  VALUES ('','','root','','admin','','',$1,now()+interval '24 hours')
- ON CONFLICT DO NOTHING RETURNING id`, string(hash)).Scan(&id)
+ ON CONFLICT DO NOTHING RETURNING id`, hash).Scan(&id)
 			if err == pgx.ErrNoRows {
 				return errors.New("最高管理员或 admin 账号已存在，不会覆盖原密码")
 			}
-			if err != nil {
-				return err
-			}
 		} else {
-			err := tx.QueryRow(ctx, `UPDATE users SET password_hash=$1,temp_until=now()+interval '24 hours'
- WHERE student_id=$2 AND NOT disabled RETURNING id`, string(hash), login).Scan(&id)
+			id, password, err = accounts.ResetPassword(ctx, tx, login)
 			if err == pgx.ErrNoRows {
 				return errors.New("账号不存在或已停用")
 			}
-			if err != nil {
-				return err
-			}
-			if _, err = tx.Exec(ctx, "DELETE FROM sessions WHERE user_id=$1", id); err != nil {
-				return err
-			}
 		}
-		_, err := tx.Exec(ctx, "INSERT INTO audit_log(actor,action,detail) VALUES(0,$1,$2)", "本地命令 "+args[1], fmt.Sprintf("用户 #%d", id))
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, "INSERT INTO audit_log(actor,action,detail) VALUES(0,$1,$2)", "本地命令 "+args[1], fmt.Sprintf("用户 #%d", id))
 		return err
 	})
 	if err != nil {

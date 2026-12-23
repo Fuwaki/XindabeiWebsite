@@ -600,7 +600,7 @@ body.sheet-open .stage-sheet { transform: translateX(0) }
 }
 @keyframes spin { to { transform: rotate(360deg) } }
 
-#feedback {
+#feedback, #reset-result {
   background: var(--paper);
   color: var(--ink);
   border: 2px solid var(--rule);
@@ -608,7 +608,7 @@ body.sheet-open .stage-sheet { transform: translateX(0) }
   width: min(360px, 90vw);
   z-index: 80;
 }
-#feedback::backdrop { background: rgba(0, 0, 0, 0.65) }
+#feedback::backdrop, #reset-result::backdrop { background: rgba(0, 0, 0, 0.65) }
 #feedback form { text-align: right; margin-top: 18px }
 
 @media (prefers-reduced-motion: reduce) {
