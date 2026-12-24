@@ -135,6 +135,7 @@ func raceSort(rows []raceRow, asc bool) {
 		rows[i].Rank = rank
 	}
 }
+
 // boardRows loads the ranked snapshot of one track for the HTML page and its JSON twin.
 func (s *raceApp) boardRows(ctx context.Context, t raceTrack) ([]raceRow, error) {
 	rows, err := s.DB.Query(ctx, raceRowsSQL+"GROUP BY g.id", t.ID)
@@ -173,7 +174,19 @@ func (s *raceApp) board(w http.ResponseWriter, r *http.Request) {
 		raceError(w, r, err)
 		return
 	}
-	s.Render(w, r, "race_board", t.Name+" · 排行榜", "boards", racePage{Race: e, Track: t, Rows: list})
+	d := racePage{Race: e, Track: t, Rows: list}
+	d.Groups, err = s.trackChoices(r, t.ID)
+	if err != nil {
+		raceError(w, r, err)
+		return
+	}
+	for _, group := range d.Groups {
+		if group.ID == t.ID {
+			d.MyTeam = group.Team
+			break
+		}
+	}
+	s.Render(w, r, "race_board", t.Name+" · 排行榜", "boards", d)
 }
 
 func (s *raceApp) events(w http.ResponseWriter, r *http.Request) {

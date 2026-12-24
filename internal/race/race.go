@@ -136,7 +136,7 @@ func raceError(w http.ResponseWriter, r *http.Request, err error) {
 
 type raceMine struct {
 	TrackID                    int64
-	Title, Track, Team         string
+	Title, Track, Team, Score  string
 	Captain, Board, SelfSubmit bool
 }
 type raceList struct {
@@ -163,7 +163,7 @@ func pageParam(r *http.Request) int {
 func (s *raceApp) raceListData(ctx context.Context, u *web.User, p int) (raceList, error) {
 	var d raceList
 	if u != nil {
-		rows, err := s.DB.Query(ctx, `SELECT t.id,r.title,t.name,g.name,m.position=1,r.board,r.self_submit
+		rows, err := s.DB.Query(ctx, `SELECT t.id,r.title,t.name,g.name,coalesce(trim_scale(g.score)::text,''),m.position=1,r.board,r.self_submit
   FROM race_members m JOIN race_teams g ON g.id=m.team_id JOIN race_tracks t ON t.id=m.track_id JOIN races r ON r.id=t.race_id
   WHERE user_id=$1 ORDER BY r.reg_end DESC,t.id`, u.ID)
 		if err == nil {

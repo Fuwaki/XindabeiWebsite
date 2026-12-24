@@ -1,0 +1,533 @@
+/* Signup and submission desks for the arena shell.
+   Everything is scoped to .fm-desk so the shared shell, dialogs and
+   #instrument stay untouched. */
+
+.fm-desk {
+  min-width: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-desk [hidden] {
+  display: none !important;
+}
+
+.fm-desk .fm-current h2,
+.fm-desk .fm-history h2 {
+  margin: 0;
+  font: 800 13px/1.4 var(--display);
+  letter-spacing: .1em;
+  transform: none;
+}
+
+.fm-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+  margin: 2px 0 18px;
+}
+
+.fm-meta .fm-period {
+  min-width: 0;
+  font: 600 12.5px/1.65 var(--mono);
+  letter-spacing: -.015em;
+  color: var(--muted, #626265);
+}
+
+.fm-meta .poster-stamp {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 9px;
+  border: 1px solid currentColor;
+  color: var(--red);
+  font: 800 11px/1 var(--display);
+  letter-spacing: .08em;
+  white-space: nowrap;
+}
+
+.fm-meta .poster-stamp:empty {
+  display: none;
+}
+
+.fm-desk .fm-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.fm-desk .fm-form > .muted.small,
+.fm-desk .fm-form > small {
+  color: var(--muted, #626265);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.fm-desk form > label,
+.fm-desk .race-grid > label,
+.fm-desk .timing > label {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 750;
+  line-height: 1.4;
+}
+
+.fm-desk .fm-form label.row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 2px 0;
+  color: var(--muted, #626265);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.65;
+  cursor: pointer;
+}
+
+.fm-desk .fm-form label.row > input[type=checkbox],
+.fm-desk .fm-form label.row > input[type=radio] {
+  flex: none;
+  margin-top: 3px;
+}
+
+.fm-desk .fm-form input:where(:not([type=checkbox],[type=file],[type=hidden])) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 2px;
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 700 16px/1.35 var(--display);
+  font-variant-numeric: tabular-nums;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: border-color var(--quick), background-color var(--quick);
+}
+
+.fm-desk .fm-form input:where(:not([type=checkbox],[type=file],[type=hidden])):focus {
+  outline: none;
+  border-bottom-color: var(--red);
+}
+
+.fm-desk .fm-form input[readonly],
+.fm-desk .fm-form input:disabled {
+  color: var(--muted, #626265);
+  border-bottom-style: dashed;
+  cursor: default;
+}
+
+.fm-desk .fm-form input:disabled {
+  opacity: .65;
+}
+
+.fm-desk .fm-form input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+  font: 500 14px var(--display);
+  letter-spacing: normal;
+}
+
+.fm-desk .fm-form input[type=number]::-webkit-inner-spin-button,
+.fm-desk .fm-form input[type=number]::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+.fm-desk .race-line {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding-top: 14px;
+  border-top: 1px solid rgba(13, 13, 16, .16);
+}
+
+.fm-desk .race-line > strong {
+  font: 800 13px/1.4 var(--display);
+  letter-spacing: .02em;
+}
+
+.fm-desk .race-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+  align-items: end;
+  gap: 12px;
+  min-width: 0;
+}
+
+.fm-desk .timing {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.fm-desk .timing legend {
+  margin: 0 0 2px;
+  padding: 0;
+  color: var(--ink);
+  font: 800 12px/1.4 var(--display);
+  letter-spacing: .13em;
+}
+
+.fm-desk .timing legend::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  background: var(--red);
+  transform: translateY(-1px);
+}
+
+.fm-desk .timing > small.muted {
+  color: var(--muted, #626265);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.fm-desk .timing input[name=raw_seconds] {
+  min-height: 0;
+  padding: 4px 0 8px;
+  font: 900 clamp(40px, 6.4vw, 68px)/1 var(--mono);
+  letter-spacing: -.065em;
+  caret-color: var(--red);
+}
+
+.fm-desk .timing input[name=raw_seconds]::placeholder {
+  font: 700 clamp(17px, 1.5vw, 22px)/1 var(--display);
+  opacity: .75;
+}
+
+.fm-desk .timing label.row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(13, 13, 16, .14);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.fm-desk .timing label.row > input[type=checkbox] {
+  flex: none;
+  margin: 0;
+}
+
+.fm-desk .timing label.row b {
+  flex: none;
+  margin-left: auto;
+  color: var(--red);
+  font: 700 12px/1 var(--mono);
+  white-space: nowrap;
+}
+
+.fm-desk .timing-sum {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 14px 16px;
+  border-left: 4px solid var(--red);
+  background: rgba(13, 13, 16, .055);
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-desk .timing-sum > span {
+  color: var(--muted, #626265);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.fm-desk .timing-sum output {
+  color: var(--red);
+  font: 800 clamp(22px, 3.6vw, 34px)/1 var(--mono);
+  letter-spacing: -.04em;
+  text-align: right;
+}
+
+.fm-desk .timing-sum small {
+  grid-column: 1 / -1;
+  color: var(--muted, #626265);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.fm-desk .timing-sum small:empty {
+  display: none;
+}
+
+.fm-desk .mine-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fm-desk .mine-list progress.meter {
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin-top: 10px;
+  border: 0;
+  background: rgba(13, 13, 16, .14);
+  accent-color: var(--red);
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.fm-desk .mine-list progress.meter::-webkit-progress-bar {
+  background: rgba(13, 13, 16, .14);
+}
+
+.fm-desk .mine-list progress.meter::-webkit-progress-value {
+  background: var(--red);
+}
+
+.fm-desk .mine-list progress.meter::-moz-progress-bar {
+  background: var(--red);
+}
+
+.fm-desk .fm-current,
+.fm-desk .fm-history {
+  min-width: 0;
+  margin-top: 22px;
+  padding-top: 12px;
+  border-top: 2px solid var(--ink);
+}
+
+.fm-desk .editorial-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.fm-desk .editorial-head .small,
+.fm-desk .editorial-head .mono-num {
+  color: var(--muted, #626265);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.fm-desk .history-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+  padding: 14px 0;
+  border-top: 1px solid rgba(13, 13, 16, .14);
+}
+
+.fm-desk .history-row:first-child {
+  border-top: 0;
+}
+
+.fm-desk .history-meta {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.fm-desk .history-meta .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fm-desk .history-meta strong {
+  font: 800 18px/1.3 var(--mono);
+  letter-spacing: -.03em;
+}
+
+.fm-desk .history-meta .small {
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.fm-desk .history-meta small.muted,
+.fm-desk .history-meta .small.muted {
+  color: var(--muted, #626265);
+}
+
+.fm-desk .history-row .btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--quick), color var(--quick);
+}
+
+.fm-desk .history-row .btn:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.fm-desk .fm-empty {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-left: 4px solid var(--ink);
+  background: rgba(13, 13, 16, .055);
+  color: var(--muted, #626265);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.fm-desk [data-video] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(13, 13, 16, .16);
+  background: rgba(13, 13, 16, .035);
+}
+
+.fm-desk [data-video] small {
+  color: var(--muted, #626265);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.fm-desk [data-video] .error {
+  color: var(--red);
+  font-weight: 700;
+}
+
+.fm-desk [data-video] input[type=file] {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 0;
+  color: var(--ink);
+  font: 600 12px/1.4 var(--display);
+  cursor: pointer;
+}
+
+.fm-desk [data-video] input[type=file]::file-selector-button {
+  min-height: 36px;
+  margin-right: 10px;
+  padding: 0 12px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--ink);
+  color: var(--paper);
+  font: 800 12px/1 var(--display);
+  cursor: pointer;
+  transition: background-color var(--quick), border-color var(--quick);
+}
+
+.fm-desk [data-video] input[type=file]::file-selector-button:hover {
+  border-color: var(--red);
+  background: var(--red);
+}
+
+.fm-desk [data-video] progress {
+  width: 100%;
+  height: 5px;
+  accent-color: var(--red);
+}
+
+.fm-desk [data-video] a {
+  color: var(--red);
+  font-size: 12px;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.fm-desk [data-video] button {
+  align-self: flex-start;
+  min-width: 44px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.fm-desk [data-video] button:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.fm-desk .fm-form button.primary {
+  width: 100%;
+  margin-top: 2px;
+}
+
+@media (max-width: 560px) {
+  .fm-desk .race-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .fm-desk .timing input[name=raw_seconds] {
+    font-size: clamp(38px, 12vw, 60px);
+  }
+
+  .fm-desk .timing-sum {
+    padding: 12px;
+  }
+
+  .fm-desk .history-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .fm-desk .history-row .btn {
+    align-self: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fm-desk * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

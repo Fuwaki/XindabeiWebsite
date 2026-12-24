@@ -156,11 +156,11 @@ export function csrfToken(): string {
   return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
 }
 
-export type SubmitResult = { ok: true; next: string | null } | { ok: false; message: string };
+export type SubmitResult = { ok: true; next?: string; page?: Document } | { ok: false; message: string };
 
 /**
- * Posts a form the way site.js does, without reading any HTML back:
- * success is 204 with X-Next, failure is X-Form-Error plus a plain message.
+ * Posts a form the way site.js does: success is 204 with X-Next, failure is
+ * X-Form-Error plus a plain message. The account page answers with itself.
  */
 export async function submitForm(form: HTMLFormElement, submitter?: HTMLElement | null): Promise<SubmitResult> {
   const data = new FormData(form);
@@ -168,7 +168,8 @@ export async function submitForm(form: HTMLFormElement, submitter?: HTMLElement 
   if (!data.has('csrf')) data.set('csrf', csrfToken());
   const multipart = form.enctype === 'multipart/form-data';
   const body: BodyInit = multipart ? data : new URLSearchParams(data as unknown as string[][]);
-  const res = await fetch(form.action || location.href, {
+  // form.action would be the hidden field some forms have by that name.
+  const res = await fetch(form.getAttribute('action') || location.href, {
     method: 'POST',
     body,
     headers: { 'X-Form': '1', 'X-CSRF-Token': csrfToken() },
@@ -176,6 +177,10 @@ export async function submitForm(form: HTMLFormElement, submitter?: HTMLElement 
   });
   const next = res.headers.get('X-Next');
   if (next) return { ok: true, next };
+  if (res.ok && res.headers.get('Content-Type')?.includes('text/html')) {
+    const page = new DOMParser().parseFromString(await res.text(), 'text/html');
+    if (page.querySelector('main')) return { ok: true, page };
+  }
   const message = await failure(res);
   if (res.headers.has('X-Form-Error')) return { ok: false, message };
   return { ok: false, message: res.ok ? '提交结果未知，请刷新后确认' : message };
@@ -188,20 +193,39 @@ export interface BoardHandlers {
   onUpdate(update: BoardUpdate, lastEventId: string): void;
   /** The snapshot is stale; refetch it instead of patching. */
   onReset(): void;
-  onState(state: 'open' | 'retry' | 'closed'): void;
+  onState(state: 'open' | 'retry'): void;
 }
 
 export function subscribeBoard(trackId: number, version: number, handlers: BoardHandlers): () => void {
-  const stream = new EventSource(`/tracks/${trackId}/events?v=${version}`);
-  stream.onopen = () => handlers.onState('open');
-  stream.onerror = () => handlers.onState(stream.readyState === EventSource.CLOSED ? 'closed' : 'retry');
-  stream.onmessage = (event) => handlers.onUpdate(JSON.parse(event.data) as BoardUpdate, event.lastEventId);
+  let stream: EventSource;
+  let last = String(version), wait = 3000, timer = 0;
   const reset = () => {
     stream.close();
     handlers.onReset();
   };
-  stream.addEventListener('reset', reset);
+  const open = () => {
+    stream = new EventSource(`/tracks/${trackId}/events?v=${last}`);
+    stream.onopen = () => {
+      wait = 3000;
+      handlers.onState('open');
+    };
+    stream.onerror = () => {
+      handlers.onState('retry');
+      // Browsers reconnect after a dropped connection, but give up for good
+      // on an error status, such as the proxy's while the server restarts.
+      if (stream.readyState !== EventSource.CLOSED) return;
+      timer = window.setTimeout(open, wait * (.75 + Math.random() / 2));
+      wait = Math.min(wait * 2, 60_000);
+    };
+    stream.onmessage = (event) => {
+      last = event.lastEventId;
+      handlers.onUpdate(JSON.parse(event.data) as BoardUpdate, last);
+    };
+    stream.addEventListener('reset', reset);
+  };
+  open();
   return () => {
+    clearTimeout(timer);
     stream.removeEventListener('reset', reset);
     stream.close();
   };

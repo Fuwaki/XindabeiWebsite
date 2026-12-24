@@ -31,6 +31,7 @@ type User struct {
 func (u *User) Can(p string) bool { return u != nil && (u.Role == "root" || u.Grants[p]) }
 
 type Page struct {
+	Scene               string // Participant view; empty for the standard layout.
 	Alert               string
 	Title, Active, CSRF string // Active tech,docs,races,admin,account
 	User                *User  // nil for guest

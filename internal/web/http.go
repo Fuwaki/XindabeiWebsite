@@ -132,7 +132,15 @@ func (a *App) Render(w http.ResponseWriter, r *http.Request, name, title, active
 func (a *App) RenderStatus(w http.ResponseWriter, r *http.Request, status int, name, title, active string, data any) {
 	s := state(r)
 	var b bytes.Buffer
-	if err := a.templates.ExecuteTemplate(&b, name, Page{Title: title, Active: active, CSRF: s.csrf, User: s.user, Data: data, Alert: a.takeAlert(w, r)}); err != nil {
+	page := Page{Title: title, Active: active, CSRF: s.csrf, User: s.user, Data: data, Alert: a.takeAlert(w, r)}
+	switch name {
+	case "races", "boards", "submissions", "race_board", "race_signup", "submission",
+		"auth_login", "auth_register", "auth_account", "forum_list", "forum_post":
+		if a.ParticipantView(r) {
+			page.Scene = name
+		}
+	}
+	if err := a.templates.ExecuteTemplate(&b, name, page); err != nil {
 		log.Printf("template %s: %v", name, err)
 		http.Error(w, "页面暂时无法加载", 500)
 		return

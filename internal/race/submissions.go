@@ -56,13 +56,13 @@ func (s *raceApp) submissions(w http.ResponseWriter, r *http.Request) {
 }
 
 type attempt struct {
-	ID, TeamID                         int64
-	Team, Name, Score, Video           string
-	At                                 time.Time
-	Valid, Current, Consent            bool
-	Raw                                string
-	Driver, Parking, Obstacle          bool
-	Loops, Crossings                   int
+	ID, TeamID                int64
+	Team, Name, Score, Video  string
+	At                        time.Time
+	Valid, Current, Consent   bool
+	Raw                       string
+	Driver, Parking, Obstacle bool
+	Loops, Crossings          int
 }
 
 func (x attempt) Summary() string {
@@ -75,6 +75,7 @@ const attemptsSQL = `SELECT x.id,g.id,g.name,u.name,trim_scale(x.score)::text,x.
 
 type submitData struct {
 	submissionSummary
+	Groups           []trackChoice
 	ID               int64
 	Kbps, Seconds    int
 	VideoID, Pending string
@@ -114,6 +115,11 @@ func (s *raceApp) submitPage(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		d.History, err = pgx.CollectRows(rows, pgx.RowToStructByPos[attempt])
 	}
+	if err != nil {
+		raceError(w, r, err)
+		return
+	}
+	d.Groups, err = s.trackChoices(r, id)
 	if err != nil {
 		raceError(w, r, err)
 		return

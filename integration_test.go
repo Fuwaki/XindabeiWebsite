@@ -196,7 +196,7 @@ func TestRaceSSELoad(t *testing.T) {
 	h := routes(a)
 	measure := func(path string, assets ...string) {
 		start := time.Now()
-		html := requestAs(t, a, h, 1, path, nil, 200)
+		html := requestAs(t, a, h, 2, path, nil, 200)
 		duration := time.Since(start)
 		var compressed bytes.Buffer
 		total := 0
@@ -220,8 +220,8 @@ func TestRaceSSELoad(t *testing.T) {
 		}
 		t.Logf("%s first request %v, HTML + assets %d bytes, gzip %d bytes", path, duration, total, compressed.Len())
 	}
-	measure("/races", "site.css", "race.css", "site.js", "browser.js", "mark.svg")
-	measure("/tracks/1/board", "site.css", "race.css", "site.js", "browser.js", "race.js", "mark.svg")
+	measure("/races", "scene.css", "scene.js", "browser.js", "timing.js", "video.js")
+	measure("/tracks/1/board", "scene.css", "scene.js", "browser.js", "timing.js", "video.js")
 	server := httptest.NewServer(h)
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)

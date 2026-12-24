@@ -1,0 +1,80 @@
+{{define "scene"}}
+<main data-page="{{.Scene}}">
+  <a href="?classic=1">使用经典界面</a>
+</main>
+<dialog id="panel" aria-labelledby="panelTitle">
+  <div class="bar"><h2 id="panelTitle"></h2><button class="close" aria-label="关闭"></button></div>
+  <div id="choices"></div>
+</dialog>
+<div hidden id="options">
+  <div id="menuItems" class="stack" {{with .User}}data-name="{{.Name}}"{{end}}>
+    {{if .User}}<a href="/account">{{or .User.Name "个人资料"}} · 账号设置</a>{{else}}<a href="/login">登录</a><a href="/register">注册账号</a>{{end}}
+    {{if or (not .User) (can .User "race.read")}}
+      {{if or (eq .Scene "races") (eq .Scene "auth_login") (eq .Scene "auth_register")}}<button id="registrationMenu">竞赛报名</button>{{else}}<a href="/races#registration">竞赛报名</a>{{end}}
+    {{end}}
+    {{if or (not .User) (can .User "race.submit")}}<a href="/submissions">成绩提交</a>{{end}}
+    {{if or (not .User) (can .User "race.board")}}<a href="/boards">排行榜</a>{{end}}
+    {{if or (not .User) (can .User "docs.read")}}<a href="/docs">教程资料</a><a href="/docs?view=announcements">通知公告</a>{{end}}
+    {{if and forumEnabled (or (not .User) (can .User "tech.read"))}}<a href="/tech">技术交流</a>{{end}}
+  </div>
+  {{if or (eq .Scene "race_signup") (eq .Scene "race_board") (eq .Scene "submission")}}
+    {{$id := 0}}{{$board := false}}{{$open := false}}{{$submit := false}}
+    {{if eq .Scene "submission"}}
+      {{$id = .Data.TrackID}}{{$board = .Data.Board}}{{$submit = .Data.Enabled}}
+      <span id="eventTitle">{{.Data.Title}}</span>
+    {{else}}
+      {{$id = .Data.Track.ID}}{{$board = .Data.Race.Board}}{{$open = .Data.Race.Open}}{{$submit = .Data.Race.SelfSubmit}}
+      <span id="eventTitle">{{.Data.Race.Title}}</span>
+    {{end}}
+    <div id="groups" data-current="{{$id}}" data-board="{{$board}}" data-submit="{{$submit}}" data-signup="{{and $open (can .User "race.signup")}}" data-cup="{{if eq .Scene "submission"}}{{.Data.Xinda}}{{else}}{{.Data.Race.Xinda}}{{end}}">
+      {{range .Data.Groups}}<button data-id="{{.ID}}" {{if .Team}}data-joined{{end}} data-unit="{{.Unit}}">{{.Name}}</button>{{end}}
+    </div>
+  {{end}}
+</div>
+{{end}}
+
+{{define "scene_home"}}
+<div id="events">
+  {{range .Data.Races}}
+  {{$open := .Open}}{{$allowed := or (not $.User) (can $.User "race.signup")}}
+  <section data-title="{{.Title}}" data-status="{{if .Pending}}报名时间待定{{else}}{{.Status}}{{end}}" data-unavailable="{{if and $open (not $allowed)}}无报名权限{{else}}{{.Status}}{{end}}" data-cup="{{.Xinda}}" data-board="{{.Board}}" data-submit="{{.SelfSubmit}}" data-signup="{{and $open $allowed}}" {{if not .Pending}}data-end="{{.End.Unix}}" {{if .SelfSubmit}}data-due="{{.SubmitEnd.Unix}}"{{end}}{{end}}>
+    <div class="schedule stack">
+      <div class="registration-info">
+        <strong>{{.Title}}</strong>
+        <div>每队 {{.Min}}{{if ne .Min .Max}}–{{.Max}}{{end}} 人{{if not .Pending}} · {{.Status}}{{end}}</div>
+        {{if .Pending}}报名尚未开放，时间待定。{{else}}
+        <div>报名时间（北京时间）<br>{{timefmt .Start}} — {{timefmt .End}}</div>
+        {{end}}
+        {{if and $open (not $allowed)}}当前账号没有报名权限，请联系赛事管理员。{{end}}
+      </div>
+      {{if and (not .Pending) .SelfSubmit}}<div>成绩提交（北京）<br>{{timefmt .SubmitStart}} — {{timefmt .SubmitEnd}}<br>每队限 {{.SubmitLimit}} 次</div>{{end}}
+      {{with .Details}}<div class="details">{{.}}</div>{{end}}
+    </div>
+    {{range .Tracks}}
+      <button data-id="{{.ID}}" {{if and $open $allowed}}data-signup-url="/tracks/{{.ID}}/signup"{{end}} data-count="{{.Count}}" data-unit="{{.Unit}}" data-rule="{{.Unit}} · {{if .Asc}}越低越好{{else}}越高越好{{end}}">{{.Name}}</button>
+    {{end}}
+    {{if .Xinda}}{{range .Tracks}}<details class="calculator" data-tool="{{.ID}}"><summary>{{.Name}}计分器</summary>{{template "cup_timing" .Name}}</details>{{end}}{{end}}
+  </section>
+  {{end}}
+  <div class="row race-pages">{{if .Data.Prev}}<a href="/races?p={{.Data.Prev}}">上一页</a>{{end}}{{if .Data.Next}}<a href="/races?p={{.Data.Next}}">下一页</a>{{end}}</div>
+</div>
+{{if .Data.Mine}}<section id="mine" class="stack">
+  <h3>我的报名</h3>
+  {{range .Data.Mine}}
+  <div data-team="{{.Team}}" data-track="{{.TrackID}}" data-score="{{.Score}}">
+    <strong>{{.Team}}</strong> · {{if .Captain}}队长{{else}}队员{{end}}
+    <div class="small">{{.Title}} · {{.Track}}</div>
+    <div class="row">
+      {{if and .SelfSubmit (can $.User "race.submit")}}<a href="/tracks/{{.TrackID}}/submit">成绩提交</a>{{end}}
+      {{if and .Board (can $.User "race.board")}}<a href="/tracks/{{.TrackID}}/board">实时排行榜</a>{{end}}
+    </div>
+  </div>
+  {{end}}
+</section>{{end}}
+{{if or (not .User) (can .User "docs.read")}}
+<div id="bulletins" class="stack">
+  {{range .Data.Notices}}<a href="/docs/p/{{.ID}}">{{.Title}} <small>{{datefmt .Created}}</small></a>{{end}}
+  <a href="/docs?view=announcements">全部公告</a>
+</div>
+{{end}}
+{{end}}

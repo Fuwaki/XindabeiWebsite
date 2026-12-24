@@ -52,6 +52,8 @@ go build -o .local/smartcar.exe .
 
 打开 [本地首页](http://127.0.0.1:8090/)，用 admin 登录并完成首次改密。可在另一个已配置环境变量的终端运行 `.local/smartcar probe`。前端模板、静态资源和迁移脚本都嵌入程序，修改后重新构建并启动。
 
+修改参赛端 `ui/src` 时，先运行 `npm ci --prefix ui`，再运行 `npm run typecheck --prefix ui` 和 `npm run build --prefix ui`，将 `internal/web/static/` 下的 `scene.js` 和 `scene.css` 随源码一起提交。开发时可用 `npm run dev --prefix ui` 监听修改，提交前仍要运行一次正式构建。仅使用已提交的前端产物时不需要 Node。访问 `/races?classic=1` 可对照经典界面。
+
 ## 常改的代码
 
 | 需求 | 入口和约束 |
