@@ -35,6 +35,7 @@ type adminPage struct {
 	Search                      string
 	Prev, Next                  int
 	CanEdit, CanGrant, Defaults bool
+	CanReset                    bool
 }
 
 type handler struct{ *web.App }
@@ -174,6 +175,25 @@ func (a *handler) userSettings(w http.ResponseWriter, r *http.Request) {
 		editable := x.ID != u.ID && x.Role != "root" && (root || x.Role == "user" && !x.Protected)
 		d.CanEdit = editable && u.Can("system.users")
 		d.CanGrant = editable && u.Can("system.grant")
+		d.CanReset = d.CanEdit && !x.Disabled && (root || u.Role == "admin")
+	}
+	if r.Method == "POST" && r.PostFormValue("action") == "reset" {
+		if !d.CanReset {
+			web.Fail(w, r, 403, "没有重置该账号密码的权限")
+			return
+		}
+		if !a.Allow(fmt.Sprintf("admin-reset:%d", u.ID), 6, time.Minute) {
+			web.Fail(w, r, 429, "重置过于频繁，请稍后重试")
+			return
+		}
+		_, password, err := accounts.ResetPassword(ctx, tx, x.StudentID)
+		if err != nil || adminCommit(ctx, tx, u.ID, "reset", d) != nil {
+			adminFail(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		fmt.Fprint(w, password)
+		return
 	}
 	if d.CanGrant {
 		rows, e := tx.Query(ctx, `SELECT d.permission,d.allowed,coalesce(p.allowed::text,'inherit') FROM permission_defaults d LEFT JOIN user_permissions p ON d.permission=p.permission AND p.user_id=$1`, x.ID)
@@ -304,7 +324,7 @@ func adminCommit(ctx context.Context, tx pgx.Tx, actor int64, action string, d a
 	if d.Defaults {
 		detail = "全站默认权限"
 	}
-	label := map[string]string{"permissions": "修改权限", "profile": "修改资料", "disable": "更改账号状态"}[action]
+	label := map[string]string{"permissions": "修改权限", "profile": "修改资料", "disable": "更改账号状态", "reset": "重置密码"}[action]
 	if _, err := tx.Exec(ctx, "INSERT INTO audit_log(actor,action,detail) VALUES($1,$2,$3)", actor, label, detail); err != nil {
 		return err
 	}

@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"errors"
@@ -18,6 +19,31 @@ import (
 
 	"smartcar/internal/web"
 )
+
+func NewTemporaryPassword() (string, string, error) {
+	password := rand.Text()
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	return password, string(hash), err
+}
+
+// ResetPassword replaces an active account's password and revokes its sessions.
+// The caller authorizes the target and commits the audit entry before disclosure.
+func ResetPassword(ctx context.Context, tx pgx.Tx, login string) (int64, string, error) {
+	password, hash, err := NewTemporaryPassword()
+	if err != nil {
+		return 0, "", err
+	}
+	var id int64
+	err = tx.QueryRow(ctx, `UPDATE users SET password_hash=$1,temp_until=now()+interval '24 hours'
+ WHERE student_id=$2 AND NOT disabled RETURNING id`, hash, login).Scan(&id)
+	if err != nil {
+		return 0, "", err
+	}
+	if _, err = tx.Exec(ctx, "DELETE FROM sessions WHERE user_id=$1", id); err != nil {
+		return 0, "", err
+	}
+	return id, password, nil
+}
 
 type Service struct {
 	*web.App

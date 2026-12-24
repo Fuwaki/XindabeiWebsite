@@ -116,6 +116,20 @@ func TestSubmissionLatest(t *testing.T) {
 		}
 	}
 	check("15.601", 3)
+	consent := url.Values{"team": {"1"}, "submission": {"2"}, "decision": {"revoke"}}
+	run(4, "/tracks/1/submit", consent, 400) // Another team.
+	consent.Set("submission", "1")
+	run(2, "/tracks/1/submit", consent, 400) // Stale page after a teammate submitted.
+	consent.Set("submission", "2")
+	exec("UPDATE race_submissions SET published=true WHERE id=2")
+	run(2, "/tracks/1/submit", consent, 303)
+	check("15.601", 0)
+	if html := run(3, "/tracks/1/submit", nil, 200); !strings.Contains(html, "授权公开视频") || !strings.Contains(html, "已提交 2 / 2 次") {
+		t.Fatal("consent must remain editable without refunding an attempt")
+	}
+	consent.Set("decision", "grant")
+	run(3, "/tracks/1/submit", consent, 303)
+	check("15.601", 3)
 	add(4, 1, true)
 	post(2, 1, 4, "10", 400)
 	if !strings.Contains(run(3, "/tracks/1/submit", nil, 200), "次数已用完") {
@@ -137,6 +151,7 @@ func TestSubmissionLatest(t *testing.T) {
 	check("15.601", 3)
 	run(1, "/tracks/1/score", url.Values{"team": {"1"}, "score": {"20"}}, 303)
 	check("20", 0)
+	run(3, "/tracks/1/submit", consent, 400)
 	decision.Set("decision", "delete")
 	decision.Set("submission", "1") // voided but still counted
 	run(2, "/tracks/1/score", decision, 403)
@@ -151,11 +166,15 @@ func TestSubmissionLatest(t *testing.T) {
 	check("10", 4)
 	add(5, 1, true)
 	post(3, 1, 5, "9", 400)
-	run(1, "/tracks/1/score", url.Values{"team": {"1"}, "score": {""}}, 303)
-	check("", 0)
 	form.Set("submit_end", "2020-02-02T10:00")
 	run(1, "/races/1/edit", form, 303)
 	post(4, 2, 2, "17", 400)
+	consent.Set("submission", "3")
+	consent.Set("decision", "revoke")
+	run(2, "/tracks/1/submit", consent, 303)
+	check("10", 0)
+	run(1, "/tracks/1/score", url.Values{"team": {"1"}, "score": {""}}, 303)
+	check("", 0)
 	form.Del("self_submit")
 	run(1, "/races/1/edit", form, 303)
 	post(4, 2, 2, "17", 400)

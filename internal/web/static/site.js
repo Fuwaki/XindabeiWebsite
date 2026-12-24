@@ -419,6 +419,32 @@ window.addEventListener('popstate',e=>{
 
 window.addEventListener('resize',()=>syncNavGlide(true),{passive:true});
 
+function showTemporaryPassword(password){
+ const dialog=document.getElementById('reset-result');
+ const field=dialog.querySelector('input');
+ const status=dialog.querySelector('[role=status]');
+ field.value=password;
+ status.hidden=true;
+ dialog.querySelector('button[type=button]').onclick=async()=>{
+  try{
+   await navigator.clipboard.writeText(field.value);
+   status.textContent='临时密码已复制';
+  }catch{
+   field.select();
+   status.textContent='无法自动复制，请手动复制临时密码。';
+  }
+  status.hidden=false;
+ };
+ const clear=()=>{
+  field.value='';
+  dialog.close();
+  window.removeEventListener('pagehide',clear);
+ };
+ dialog.onclose=clear;
+ window.addEventListener('pagehide',clear);
+ dialog.showModal();
+}
+
 // Async form submission (works both on standalone pages AND seamlessly inside unfolded Stage Sheets!)
 document.addEventListener('submit',async e=>{
  const form=e.target;
@@ -462,6 +488,9 @@ document.addEventListener('submit',async e=>{
   }
   const text=await response.text();
   if(response.headers.has('X-Form-Error')){feedback(text.trim());return}
+  if(response.ok && form.hasAttribute('data-password-reset') && response.headers.get('Content-Type')?.startsWith('text/plain')){
+   showTemporaryPassword(text);return;
+  }
   const page=new DOMParser().parseFromString(text,'text/html');
   const error=page.querySelector('[role=alert]');
   if(error){

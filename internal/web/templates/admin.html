@@ -43,8 +43,22 @@
 {{if and (not .Data.Defaults) (can .User "system.users")}}
 <section class="panel stack">
 <div class="spread"><h2>注册资料 {{if $x.Verified}}<span class="badge">邮箱已验证</span>{{end}}</h2>
-{{if .Data.CanEdit}}<form method="post">{{template "csrf" .}}<input type="hidden" name="action" value="disable">
-{{if $x.Disabled}}<button name="disabled" value="false">恢复账号</button>{{else}}<button class="danger" name="disabled" value="true" data-confirm="停用此账号并退出该用户所有设备？">停用账号</button>{{end}}</form>{{end}}</div>
+{{if .Data.CanEdit}}<div class="row">
+{{if .Data.CanReset}}
+<form method="post" data-password-reset>{{template "csrf" .}}<input type="hidden" name="action" value="reset">
+<button data-confirm="确认重置 {{ $x.Name }}（{{ $x.StudentID }}）的密码？原密码将失效，该用户的所有设备都会退出登录。">重置密码</button></form>
+<dialog id="reset-result" aria-labelledby="reset-title">
+<form method="dialog" class="stack">
+<h2 id="reset-title">密码已重置</h2>
+<p>{{$x.Name}} · {{$x.StudentID}}</p>
+<label>临时密码<input readonly autocomplete="off" spellcheck="false"></label>
+<small class="muted">仅显示一次，请私下交给本人。用户须在 24 小时内登录并设置新密码。</small>
+<div class="spread"><button type="button" class="primary">复制临时密码</button><button>关闭</button></div>
+<span role="status" hidden></span>
+</form></dialog>
+{{end}}
+<form method="post">{{template "csrf" .}}<input type="hidden" name="action" value="disable">
+{{if $x.Disabled}}<button name="disabled" value="false">恢复账号</button>{{else}}<button class="danger" name="disabled" value="true" data-confirm="停用此账号并退出该用户所有设备？">停用账号</button>{{end}}</form></div>{{end}}</div>
 {{if .Data.CanEdit}}
 <form class="stack" method="post">{{template "csrf" .}}<input type="hidden" name="action" value="profile">
 <div class="grid">

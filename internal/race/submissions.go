@@ -127,13 +127,9 @@ func (s *raceApp) submitPage(w http.ResponseWriter, r *http.Request) {
 	s.Render(w, r, "submission", "提交成绩", "submissions", d)
 }
 
-// The caller already holds a write lock on the track. Recheck membership, the
-// active window, and available attempts here even if the video was uploaded earlier.
+// The track lock serializes submissions, consent changes and moderation.
 func (s *raceApp) submit(r *http.Request, tx *raceTx, e race, t raceTrack) (int64, error) {
 	ctx := r.Context()
-	if !e.SelfSubmit || time.Now().Before(e.SubmitStart) || !time.Now().Before(e.SubmitEnd) {
-		return 0, raceProblem("当前不在成绩提交时段内")
-	}
 	uid := web.Current(r).ID
 	var team int64
 	err := tx.QueryRow(ctx, `SELECT g.id FROM race_teams g JOIN race_members m ON m.team_id=g.id
@@ -146,6 +142,26 @@ func (s *raceApp) submit(r *http.Request, tx *raceTx, e race, t raceTrack) (int6
 	}
 	if team != raceID(r.PostFormValue("team")) {
 		return 0, raceProblem("参赛队伍已变更，请刷新页面")
+	}
+	// Consent is independent of the submission window and attempt limit.
+	if decision := r.PostFormValue("decision"); decision != "" {
+		if decision != "grant" && decision != "revoke" {
+			return 0, raceProblem("请选择视频公开方式")
+		}
+		// Legacy published rows must also clear their approval on revocation.
+		cmd, err := tx.Exec(ctx, `UPDATE race_submissions x SET consent=$1,published=false FROM race_teams g
+ WHERE g.id=$2 AND x.team_id=g.id AND x.id=g.current_submission AND x.id=$3 AND x.valid`,
+			decision == "grant", team, raceID(r.PostFormValue("submission")))
+		if err != nil {
+			return 0, err
+		}
+		if cmd.RowsAffected() == 0 {
+			return 0, raceProblem("当前成绩已变更，请刷新页面后重试")
+		}
+		return team, nil
+	}
+	if !e.SelfSubmit || time.Now().Before(e.SubmitStart) || !time.Now().Before(e.SubmitEnd) {
+		return 0, raceProblem("当前不在成绩提交时段内")
 	}
 	var attempts int
 	if err = tx.QueryRow(ctx, "SELECT count(*) FROM race_submissions WHERE team_id=$1", team).Scan(&attempts); err != nil {
@@ -182,13 +198,13 @@ func (s *raceApp) submit(r *http.Request, tx *raceTx, e race, t raceTrack) (int6
 	return team, refreshScore(ctx, tx, team)
 }
 
-// Xinda uses the fastest valid attempt (earliest on ties). Other races use the latest. Manually setting
+// Xinda uses the fastest valid attempt (latest on ties). Other races use the latest. Manually setting
 // (or clearing) a score supersedes earlier submissions without deleting them.
 func refreshScore(ctx context.Context, tx pgx.Tx, team int64) error {
 	_, err := tx.Exec(ctx, `UPDATE race_teams g SET (score,current_submission)=(
   SELECT coalesce(x.score,g.manual_score),x.id
   FROM (SELECT 1) seed LEFT JOIN LATERAL (
-   SELECT id,score FROM race_submissions WHERE team_id=g.id AND valid AND submitted_at>=g.manual_at ORDER BY CASE WHEN r.xinda THEN score END ASC, CASE WHEN r.xinda THEN id END ASC,id DESC LIMIT 1
+   SELECT id,score FROM race_submissions WHERE team_id=g.id AND valid AND submitted_at>=g.manual_at ORDER BY CASE WHEN r.xinda THEN score END ASC,id DESC LIMIT 1
   ) x ON true
  ) FROM race_tracks t JOIN races r ON t.race_id=r.id WHERE g.id=$1 AND g.track_id=t.id`, team)
 	return err
