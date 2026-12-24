@@ -21,18 +21,27 @@
 <title>{{.Title}} · {{siteName}}</title>
 <meta name="csrf-token" content="{{.CSRF}}">
 <link rel="icon" href="{{asset "mark.svg"}}">
+{{if .Scene}}
+<link rel="stylesheet" href="{{asset "scene.css"}}">
+{{else}}
 <script src="{{asset "site.js"}}"></script>
 <link rel="stylesheet" href="{{asset "site.css"}}">
 {{if or (eq .Active "tech") (eq .Active "docs")}}<link rel="stylesheet" href="{{asset "forum.css"}}">{{end}}
 {{if or (eq .Active "races") (eq .Active "boards") (eq .Active "submissions")}}<link rel="stylesheet" href="{{asset "race.css"}}">{{end}}
 {{if or (eq .Active "account") (eq .Active "admin")}}<link rel="stylesheet" href="{{asset "auth.css"}}">{{end}}
+{{end}}
 </head><body>
 {{template "browser_notice"}}
 <div id="site" hidden inert>
+<dialog id="feedback" aria-labelledby="feedback-text"><p id="feedback-text">{{.Alert}}</p><form method="dialog"><button class="primary">知道了</button></form></dialog>
+{{if .Scene}}
+{{template "scene" .}}
+<div id="source" hidden>
+{{else}}
 <header class="bar"><div class="wrap top">
 <a class="brand" href="/" data-nav title="湖南科技大学 · {{siteName}}">{{siteName}}</a>
 <nav class="mainnav" aria-label="主导航">
-<a href="/races" data-nav {{if eq .Active "races"}}aria-current="page"{{end}}>竞赛报名</a>
+<a href="/races{{if not (staff .User)}}#registration{{end}}" data-nav {{if eq .Active "races"}}aria-current="page"{{end}}>竞赛报名</a>
 <a href="/submissions" data-nav {{if eq .Active "submissions"}}aria-current="page"{{end}}>成绩提交</a>
 <a href="/boards" data-nav {{if eq .Active "boards"}}aria-current="page"{{end}}>排行榜</a>
 <span class="nav-glide" aria-hidden="true"></span>
@@ -43,9 +52,12 @@
 {{if .User}}{{if and (staff .User) (not .User.Temporary)}}<a class="nav-link" href="/admin">管理</a>{{end}}<a class="me" title="个人资料" href="/account">{{or .User.Name "个人资料"}}</a>
 {{else}}<a class="nav-link" href="/login" data-sheet>登录</a><a class="btn poster-reg" href="/register" data-sheet>注册</a>{{end}}
 </div></div></header>
-<dialog id="feedback" aria-labelledby="feedback-text"><p id="feedback-text">{{.Alert}}</p><form method="dialog"><button class="primary">知道了</button></form></dialog>
-<main class="wrap stack">{{end}}
-{{define "foot"}}</main><footer class="foot-bar"><div class="wrap foot-in small muted"><span>湖南科技大学 · 信息学院创新中心</span></div></footer></div>
+<main class="wrap stack">{{end}}{{end}}
+{{define "foot"}}{{if .Scene}}</div></div>
+<script defer src="{{asset "timing.js"}}"></script>
+{{if can .User "race.submit"}}<script defer src="{{asset "video.js"}}"></script>{{end}}
+<script type="module" src="{{asset "scene.js"}}"></script>
+{{else}}</main><footer class="foot-bar"><div class="wrap foot-in small muted"><span>湖南科技大学 · 信息学院创新中心</span></div></footer></div>
 <div id="stage-veil" class="stage-veil" hidden></div>
 <aside id="stage-sheet" class="stage-sheet" role="dialog" aria-modal="true" aria-label="详情展开层" hidden>
   <div class="sheet-bar">
@@ -60,5 +72,6 @@
   <div class="sheet-progress" id="sheet-progress" aria-hidden="true"></div>
   <div class="sheet-body" id="sheet-body"></div>
 </aside>
+{{end}}
 </body></html>{{end}}
 {{define "csrf"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}

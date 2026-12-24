@@ -18,12 +18,34 @@ import (
 type racePage struct {
 	Race       race
 	Track      raceTrack
+	Groups     []trackChoice
+	MyTeam     int64
 	Slots      []int
 	Entries    []raceEntry
 	Rows       []raceRow
 	Scoring    bool
 	History    []attempt
 	Prev, Next int
+}
+
+type trackChoice struct {
+	ID, Team   int64
+	Name, Unit string
+}
+
+// Keep group numbers stable across views, including tracks without a score.
+func (s *raceApp) trackChoices(r *http.Request, id int64) ([]trackChoice, error) {
+	u := web.Current(r)
+	if !s.ParticipantView(r) {
+		return nil, nil
+	}
+	rows, err := s.DB.Query(r.Context(), `SELECT t.id,coalesce(m.team_id,0),t.name,t.unit
+  FROM race_tracks t LEFT JOIN race_members m ON m.track_id=t.id AND m.user_id=$2
+  WHERE t.race_id=(SELECT race_id FROM race_tracks WHERE id=$1) ORDER BY t.id`, id, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[trackChoice])
 }
 
 func (s *raceApp) signup(w http.ResponseWriter, r *http.Request) {
@@ -37,6 +59,11 @@ func (s *raceApp) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := racePage{Race: e, Track: t}
+	d.Groups, err = s.trackChoices(r, t.ID)
+	if err != nil {
+		raceError(w, r, err)
+		return
+	}
 	for i := 1; i <= e.Max; i++ {
 		d.Slots = append(d.Slots, i)
 	}

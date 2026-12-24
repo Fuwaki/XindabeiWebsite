@@ -187,7 +187,7 @@ async function switchCanvas(url, push=true){
   const doc=new DOMParser().parseFromString(html,'text/html');
   const nextMain=doc.querySelector('main');
   const nextHeader=doc.querySelector('header');
-  if(!res.ok || !nextMain || !nextHeader){location.assign(target);return}
+  if(!res.ok || !nextMain || !nextHeader){location.assign(res.redirected ? res.url : target);return}
   await ensureStyles(doc);
   await ensureScripts(doc);
 

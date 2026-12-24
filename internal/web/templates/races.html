@@ -1,4 +1,5 @@
 {{define "races"}}{{template "head" .}}
+ {{if .Scene}}{{template "scene_home" .}}{{else}}
 <section class="poster-bleed poster-hero">
   <div class="wrap poster-in">
     <div class="poster-top spread">
@@ -195,7 +196,8 @@
     {{end}}
   </aside>
 </div>
-<script defer src="{{asset "timing.js"}}"></script>{{template "foot" .}}{{end}}
+ {{end}}
+ {{if not .Scene}}<script defer src="{{asset "timing.js"}}"></script>{{end}}{{template "foot" .}}{{end}}
 
 {{define "race_title"}}<div class="spread">
 <div class="board-title"><a class="small back-link" data-smart-back href="/races">‹ 返回竞赛报名</a><h1>{{.Data.Race.Title}} · {{.Data.Track.Name}}</h1></div>

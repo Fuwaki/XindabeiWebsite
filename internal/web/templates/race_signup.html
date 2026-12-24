@@ -1,5 +1,5 @@
 {{define "race_signup"}}{{template "head" .}}
-<form method="post" class="panel stack form">
+<form method="post" class="panel stack form" data-min="{{.Data.Race.Min}}" data-max="{{.Data.Race.Max}}">
 {{template "csrf" .}}{{template "race_title" .}}
 <div class="muted small">每队 {{.Data.Race.Min}}–{{.Data.Race.Max}} 人，所有队员须已注册。每人每赛道限一队。{{if .Data.Race.Xinda}}请勿在队名中填写个人信息，榜单仅展示队名、人数和成绩。比赛开启视频公开后，已授权的上榜视频会自动展示。{{else if .Data.Race.Board}}榜单会向站内用户展示队员姓名。{{end}}</div>
 <label>队名<input required name="team" maxlength="32" autocomplete="off"></label>

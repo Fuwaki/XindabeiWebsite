@@ -1,0 +1,518 @@
+/* The same rows stay mounted while the standings change width. */
+
+.board-view {
+  --board-row-min: clamp(62px, 8.2svh, 104px);
+  --board-pad: clamp(8px, 1.2vw, 18px);
+  min-width: 0;
+  color: var(--ink);
+}
+
+.board-view [hidden] {
+  display: none !important;
+}
+
+.board-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 14px;
+  min-height: 44px;
+  margin: 0;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+
+.race-board thead .members {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.board-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--muted);
+  font: 700 12px/1.2 var(--mono);
+  white-space: nowrap;
+}
+
+.board-live::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.55;
+}
+
+.board-live[data-state='open'] {
+  color: var(--red);
+}
+
+.board-live[data-state='open']::before {
+  opacity: 1;
+  animation: board-live-pulse 1.7s ease-in-out infinite;
+}
+
+.board-live[data-state='retry'] {
+  color: var(--ink);
+}
+
+.board-live[data-state='retry']::before {
+  opacity: 1;
+  animation: board-live-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes board-live-pulse {
+  50% {
+    transform: scale(0.55);
+    opacity: 0.35;
+  }
+}
+
+#count {
+  color: var(--ink);
+}
+
+.compare {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: var(--red);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 8px;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: color var(--quick);
+}
+
+.compare::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border: 2px solid currentColor;
+  transition: background-color var(--quick);
+}
+
+.compare[aria-pressed='true']::before {
+  background: currentColor;
+}
+
+.compare:disabled {
+  background: none;
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: default;
+}
+
+.compare:not(:disabled):hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.compare:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -3px;
+}
+
+.race-board {
+  display: block;
+  width: 100%;
+  margin: 8px 0 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.race-board thead,
+.race-board tbody {
+  display: block;
+  width: 100%;
+}
+
+.race-board thead {
+  border-top: 3px solid var(--ink);
+}
+
+.race-board thead tr {
+  display: grid;
+  grid-template-columns: 9% minmax(0, 1.35fr) minmax(0, 1fr) 17% 22%;
+  grid-template-areas: 'position name finish delta score';
+  align-items: center;
+  min-height: 45px;
+  padding: 0 var(--board-pad);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.race-board thead th {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.race-board thead .position {
+  grid-area: position;
+  text-align: left;
+}
+
+.race-board thead .name {
+  grid-area: name;
+  padding-left: 2px;
+  text-align: left;
+}
+
+.race-board thead .finish {
+  grid-area: finish;
+  text-align: center;
+}
+
+.race-board thead .delta {
+  grid-area: delta;
+}
+
+.race-board thead .score {
+  grid-area: score;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.race-board tbody {
+  border-bottom: 2px solid var(--ink);
+}
+
+.board-view.is-empty .race-board tbody {
+  border-bottom: 0;
+}
+
+.race-board tbody tr {
+  display: grid;
+  grid-template-columns: 9% minmax(0, 1.35fr) minmax(0, 1fr) 17% 22%;
+  grid-template-areas:
+    'position name finish delta score'
+    'position members finish delta score';
+  grid-template-rows: auto auto;
+  align-content: stretch;
+  align-items: center;
+  position: relative;
+  min-height: var(--board-row-min);
+  padding: 0 var(--board-pad);
+  border-top: 1px solid #0d0d1038;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.race-board tbody th,
+.race-board tbody td {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-weight: inherit;
+  text-align: inherit;
+  vertical-align: middle;
+}
+
+.race-board tbody .position {
+  grid-area: position;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-right: 8px;
+  font: italic 900 clamp(18px, 1.8vw, 30px)/1 Arial, sans-serif;
+  letter-spacing: -0.05em;
+  text-align: left;
+}
+
+.race-board tbody .name {
+  grid-area: name;
+  align-self: end;
+  padding: 9px 6px 0 4px;
+  font-size: clamp(16px, 1.45vw, 26px);
+  font-weight: 900;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.race-board tbody .members {
+  grid-area: members;
+  align-self: start;
+  padding: 2px 6px 9px 4px;
+  color: var(--muted);
+  font-size: clamp(11px, 0.86vw, 14px);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.race-board tbody .finish {
+  grid-area: finish;
+  align-self: stretch;
+  position: relative;
+  display: block;
+  height: 100%;
+  margin: 0 10%;
+  background: linear-gradient(currentColor, currentColor) left center / 100% 1px no-repeat;
+  color: inherit;
+  font-size: 0;
+}
+
+.race-board tbody .finish::before {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 0;
+  height: 100%;
+  width: 8px;
+  background: conic-gradient(currentColor 25%, transparent 0 50%, currentColor 0 75%, transparent 0) 0 0 / 8px 8px;
+  opacity: 0.5;
+}
+
+.race-board tbody .finish i {
+  position: absolute;
+  top: calc(50% - 6px);
+  left: var(--at, 100%);
+  width: 16px;
+  height: 12px;
+  background: currentColor;
+  transform: skew(-21deg) translateX(-100%);
+  transition: left var(--travel) var(--spring);
+}
+
+.race-board tbody .finish i::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 -6px;
+  width: 3px;
+  background: currentColor;
+}
+
+.race-board tbody .delta {
+  grid-area: delta;
+  align-self: center;
+  padding-left: 6px;
+  color: var(--muted);
+  font: 600 clamp(12px, 1.07vw, 21px)/1.3 var(--mono);
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.race-board tbody .score {
+  grid-area: score;
+  align-self: center;
+  padding-left: 8px;
+  font: italic 800 clamp(22px, 2.12vw, 48px)/1 Arial, sans-serif;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.race-board tbody .score a {
+  margin-left: 4px;
+  color: inherit;
+  font: 700 12px/1.4 var(--display);
+  font-style: normal;
+  letter-spacing: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.race-board tbody tr.mine {
+  z-index: 1;
+  background: var(--ink);
+  color: white;
+}
+
+.race-board tbody tr.mine .delta {
+  color: #eee;
+}
+
+.race-board tbody tr.mine .members {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.race-board tbody tr.mine .name::after {
+  content: '我';
+  margin-left: 8px;
+  padding: 1px 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 800 12px/1.4 var(--display);
+  vertical-align: middle;
+}
+
+.race-board tbody tr.first:not(.mine) {
+  color: var(--red);
+}
+
+.race-board tbody tr.first.mine {
+  background: var(--red);
+}
+
+#race-empty {
+  margin: 0;
+  padding: 28px 0;
+  border-top: 1px solid #0d0d1038;
+  border-bottom: 2px solid var(--ink);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+}
+
+#race-empty[hidden] {
+  display: none !important;
+}
+
+
+@container (max-width: 900px) {
+
+  .race-board thead tr,
+  .race-board tbody tr {
+    grid-template-columns: 9% minmax(0, 1.35fr) minmax(0, 1fr) 17% 21%;
+  }
+
+  .race-board tbody .name {
+    font-size: clamp(16px, 2.4vw, 20px);
+  }
+
+  .race-board tbody .members {
+    font-size: 12px;
+  }
+
+  .race-board tbody .score {
+    font-size: clamp(20px, 3.4vw, 28px);
+  }
+}
+
+@container (max-width: 560px) {
+
+  .board-live {
+    font-size: 11px;
+  }
+
+  .race-board thead tr,
+  .race-board tbody tr {
+    grid-template-columns: 11% minmax(0, 1fr) 23% 26%;
+    padding-inline: 7px;
+  }
+
+  .race-board thead tr {
+    grid-template-areas: 'position name delta score';
+  }
+
+  .race-board tbody tr {
+    grid-template-areas:
+      'position name delta score'
+      'position members delta score';
+    min-height: 56px;
+  }
+
+  .race-board thead .finish {display:none}
+  .race-board tbody .finish {
+    position:absolute;
+    grid-area:auto;
+    left:calc(11% + 8px);
+    bottom:5px;
+    height:8px;
+    width:33%;
+    margin:0;
+  }
+  .race-board tbody .finish i {width:8px;height:6px;top:1px}
+  .race-board tbody .finish i::before {left:-3px;width:2px}
+  .race-board tbody .finish::before {width:4px;background-size:4px 4px}
+
+  .race-board tbody .position {
+    padding-right: 4px;
+    font-size: 16px;
+  }
+
+  .race-board tbody .name {
+    padding: 6px 2px 0 0;
+    font-size: 15px;
+  }
+
+  .race-board tbody .members {
+    padding: 1px 2px 15px 0;
+    font-size: 11px;
+  }
+
+  .race-board tbody .delta {
+    padding-left: 2px;
+    font-size: 11px;
+    letter-spacing: -0.05em;
+  }
+
+  .race-board tbody .score {
+    padding-left: 4px;
+    font-size: 20px;
+  }
+
+  .race-board tbody .score a {
+    margin-left: 2px;
+    font-size: 10px;
+  }
+
+  .race-board tbody tr.mine .name::after {
+    margin-left: 5px;
+  }
+}
+
+.board-view:not([data-wide]) {
+  cursor: pointer;
+  --board-row-min: 54px;
+  & .fine, & .compare, & .race-board thead,
+  & .race-board tbody :is(.finish,.delta,.members,.score a),
+  & .race-board tbody tr:nth-child(n+4):not(.mine) {display:none}
+  & .race-board tbody {border-top:2px solid}
+  & .race-board tbody tr {
+    grid-template-areas:'position name score';
+    grid-template-columns: 15% minmax(0,1fr) minmax(34%,auto);
+    grid-template-rows:auto;
+    padding:5px 4px;
+  }
+  & .race-board tbody .position {font-size:16px;overflow-wrap:anywhere}
+  & .race-board tbody .name {padding:0 4px;align-self:center;font-size:15px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+  & .race-board tbody .score {font-size:clamp(18px,7cqw,28px);padding:0;max-width:39cqw}
+  & .board-head {font-size:12px;gap:4px}
+  & .board-live {font-size:11px}
+  @container (max-width: 170px) {
+    & .race-board tbody .position {font-size:13px;padding:0;white-space:nowrap}
+    & .race-board tbody .name {font-size:13px;padding:0 2px}
+    & .race-board tbody .score {font-size:14px;max-width:46cqw}
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-live[data-state]::before {
+    animation: none;
+  }
+
+  .race-board tbody .finish i,
+  .compare {
+    transition: none;
+  }
+}

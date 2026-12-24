@@ -1,6 +1,9 @@
 package web
 
-import "strings"
+import (
+	"net/http"
+	"strings"
+)
 
 type Permission struct {
 	Key, Group, Name string
@@ -57,6 +60,11 @@ func (a *App) Staff(u *User) bool {
 		}
 	}
 	return false
+}
+
+// ParticipantView keeps classic sheets in their host layout.
+func (a *App) ParticipantView(r *http.Request) bool {
+	return !a.Staff(Current(r)) && r.URL.Query().Get("classic") != "1" && r.Header.Get("X-Sheet") == ""
 }
 
 func Defaults() map[string]bool {

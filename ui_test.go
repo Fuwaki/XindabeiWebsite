@@ -39,6 +39,16 @@ func TestBrowserForms(t *testing.T) {
 			"INSERT INTO race_members(track_id,team_id,user_id,position,answers) SELECT 1,1,id,1,'{}' FROM users WHERE role='root'"); err != nil {
 			t.Fatal(err)
 		}
+		// An independent points board and cup exercise ties, opposite score
+		// directions, and membership in just one of the cup's groups.
+		if _, err := a.DB.Exec(t.Context(), `INSERT INTO races(title,details,reg_start,reg_end,minimum,maximum,fields,board,self_submit,submit_start,submit_end,xinda)
+ VALUES ('开放挑战赛','',now()-interval '1 day',now()+interval '1 day',1,2,'{}',true,false,now(),now()+interval '1 day',false),
+ ('第十二届信达杯智能车竞赛','',now()-interval '1 day',now()+interval '1 day',1,2,'{}',true,true,now(),now()+interval '1 day',true);
+ INSERT INTO race_tracks(race_id,name,unit,ascending) VALUES (2,'越野障碍挑战组','分',false),(3,'光电组','秒',true),(3,'电磁组','秒',true);
+ INSERT INTO race_teams(track_id,name,score) VALUES(3,'远航',90.5),(3,'星火',90.5),(3,'追风',87.499),(4,'追风',32.3);
+ INSERT INTO race_members(track_id,team_id,user_id,position,answers) VALUES(3,2,1,1,'{}'),(3,3,3,1,'{}'),(3,4,2,1,'{}'),(4,5,2,1,'{}')`); err != nil {
+			t.Fatal(err)
+		}
 		done := make(chan struct{})
 		go func() { defer close(done); video.Cleanup(t.Context(), a) }()
 		t.Cleanup(func() { <-done })

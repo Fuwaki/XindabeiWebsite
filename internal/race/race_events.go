@@ -135,6 +135,29 @@ func raceSort(rows []raceRow, asc bool) {
 		rows[i].Rank = rank
 	}
 }
+
+// boardRows loads the ranked snapshot of one track for the HTML page and its JSON twin.
+func (s *raceApp) boardRows(ctx context.Context, t raceTrack) ([]raceRow, error) {
+	rows, err := s.DB.Query(ctx, raceRowsSQL+"GROUP BY g.id", t.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []raceRow
+	for rows.Next() {
+		var row raceRow
+		if err = rows.Scan(&row.ID, &row.Team, &row.Members, &row.Score, &row.Value, &row.Video); err != nil {
+			return nil, err
+		}
+		list = append(list, row)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	raceSort(list, t.Asc)
+	return list, nil
+}
+
 func (s *raceApp) board(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	e, t, err := raceTrackInfo(ctx, s.DB, raceID(r.PathValue("id")), false)
@@ -146,26 +169,23 @@ func (s *raceApp) board(w http.ResponseWriter, r *http.Request) {
 		web.Fail(w, r, 404, "排行榜未开放")
 		return
 	}
-	d := racePage{Race: e, Track: t}
-	rows, err := s.DB.Query(ctx, raceRowsSQL+"GROUP BY g.id", t.ID)
+	list, err := s.boardRows(ctx, t)
 	if err != nil {
 		raceError(w, r, err)
 		return
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var row raceRow
-		if err = rows.Scan(&row.ID, &row.Team, &row.Members, &row.Score, &row.Value, &row.Video); err != nil {
-			raceError(w, r, err)
-			return
-		}
-		d.Rows = append(d.Rows, row)
-	}
-	if rows.Err() != nil {
-		raceError(w, r, rows.Err())
+	d := racePage{Race: e, Track: t, Rows: list}
+	d.Groups, err = s.trackChoices(r, t.ID)
+	if err != nil {
+		raceError(w, r, err)
 		return
 	}
-	raceSort(d.Rows, t.Asc)
+	for _, group := range d.Groups {
+		if group.ID == t.ID {
+			d.MyTeam = group.Team
+			break
+		}
+	}
 	s.Render(w, r, "race_board", t.Name+" · 排行榜", "boards", d)
 }
 

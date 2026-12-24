@@ -102,6 +102,10 @@ func Register(a *web.App, mux *http.ServeMux) {
 	route("POST /tracks/{id}/submit", "race.submit", s.change(s.submit))
 	route("GET /tracks/{id}/board", "race.board", s.board)
 	route("GET /tracks/{id}/events", "race.board", s.events)
+	// Read-only JSON twins of the pages above. Same permissions, same queries.
+	route("GET /api/races", "race.read", s.apiRaces)
+	route("GET /api/boards", "race.board", s.apiBoards)
+	route("GET /api/tracks/{id}/board", "race.board", s.apiBoard)
 }
 func raceID(v string) int64 {
 	x, err := strconv.ParseInt(v, 10, 64)
@@ -132,7 +136,7 @@ func raceError(w http.ResponseWriter, r *http.Request, err error) {
 
 type raceMine struct {
 	TrackID                    int64
-	Title, Track, Team         string
+	Title, Track, Team, Score  string
 	Captain, Board, SelfSubmit bool
 }
 type raceList struct {
@@ -147,22 +151,28 @@ const raceCols = "r.id,r.title,r.details,coalesce(r.reg_start,'epoch'),coalesce(
 func (e *race) dest() []any {
 	return []any{&e.ID, &e.Title, &e.Details, &e.Start, &e.End, &e.Min, &e.Max, &e.Fields, &e.Board, &e.SelfSubmit, &e.SubmitStart, &e.SubmitEnd, &e.SubmitLimit, &e.Xinda, &e.Pending, &e.PublicVideos}
 }
-func (s *raceApp) list(w http.ResponseWriter, r *http.Request) {
+func pageParam(r *http.Request) int {
+	p := int(raceID(r.URL.Query().Get("p")))
+	if p < 1 || p > 100000 {
+		p = 1
+	}
+	return p
+}
+
+// raceListData loads the /races view model for both the HTML page and its JSON twin.
+func (s *raceApp) raceListData(ctx context.Context, u *web.User, p int) (raceList, error) {
 	var d raceList
-	ctx := r.Context()
-	if u := web.Current(r); u != nil {
-		rows, err := s.DB.Query(ctx, `SELECT t.id,r.title,t.name,g.name,m.position=1,r.board,r.self_submit
+	if u != nil {
+		rows, err := s.DB.Query(ctx, `SELECT t.id,r.title,t.name,g.name,coalesce(trim_scale(g.score)::text,''),m.position=1,r.board,r.self_submit
   FROM race_members m JOIN race_teams g ON g.id=m.team_id JOIN race_tracks t ON t.id=m.track_id JOIN races r ON r.id=t.race_id
   WHERE user_id=$1 ORDER BY r.reg_end DESC,t.id`, u.ID)
 		if err == nil {
 			d.Mine, err = pgx.CollectRows(rows, pgx.RowToStructByPos[raceMine])
 		}
 		if err != nil {
-			raceError(w, r, err)
-			return
+			return d, err
 		}
 	}
-	p := int(raceID(r.URL.Query().Get("p")))
 	if p < 1 || p > 100000 {
 		p = 1
 	}
@@ -172,8 +182,7 @@ func (s *raceApp) list(w http.ResponseWriter, r *http.Request) {
  FROM (SELECT * FROM races ORDER BY pending_schedule,reg_end>=now() DESC, reg_end DESC,id DESC LIMIT 11 OFFSET $1) r
  JOIN race_tracks t ON t.race_id=r.id ORDER BY r.pending_schedule,r.reg_end>=now() DESC,r.reg_end DESC,r.id DESC,t.id`, 10*(p-1))
 	if err != nil {
-		raceError(w, r, err)
-		return
+		return d, err
 	}
 	defer rows.Close()
 	var last *race
@@ -181,8 +190,7 @@ func (s *raceApp) list(w http.ResponseWriter, r *http.Request) {
 		var e race
 		var t raceTrack
 		if err = rows.Scan(append(e.dest(), &t.ID, &t.Name, &t.Unit, &t.Asc, &t.Count)...); err != nil {
-			raceError(w, r, err)
-			return
+			return d, err
 		}
 		if last == nil || last.ID != e.ID {
 			if len(d.Races) == 10 {
@@ -195,16 +203,23 @@ func (s *raceApp) list(w http.ResponseWriter, r *http.Request) {
 		last.Tracks = append(last.Tracks, t)
 	}
 	rows.Close()
-	if rows.Err() != nil {
-		raceError(w, r, rows.Err())
-		return
+	if err = rows.Err(); err != nil {
+		return d, err
 	}
-	if u := web.Current(r); u == nil || u.Can("docs.read") {
+	if u == nil || u.Can("docs.read") {
 		d.Notices, err = notices(ctx, s.DB)
 		if err != nil {
-			raceError(w, r, err)
-			return
+			return d, err
 		}
+	}
+	return d, nil
+}
+
+func (s *raceApp) list(w http.ResponseWriter, r *http.Request) {
+	d, err := s.raceListData(r.Context(), web.Current(r), pageParam(r))
+	if err != nil {
+		raceError(w, r, err)
+		return
 	}
 	s.Render(w, r, "races", "竞赛报名", "races", d)
 }

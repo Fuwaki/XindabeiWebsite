@@ -42,8 +42,11 @@ window.scInitTiming = (root = document) => {
     }
     box.addEventListener('input', calculate);
     box.addEventListener('change', calculate);
-    window.addEventListener('pageshow', calculate);
+    box.addEventListener('timing-refresh', calculate);
     calculate();
   }
 };
 window.scInitTiming(document);
+window.addEventListener('pageshow', () => {
+  for (const box of document.querySelectorAll('[data-timing]')) box.dispatchEvent(new Event('timing-refresh'));
+});

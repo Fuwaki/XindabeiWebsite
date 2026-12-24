@@ -48,6 +48,12 @@ jobs:
           ffmpeg -hide_banner -encoders | grep -w libx264
           npm install --prefix "$RUNNER_TEMP/browser" --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
           echo "NODE_PATH=$RUNNER_TEMP/browser/node_modules" >> "$GITHUB_ENV"
+      - name: Build scene frontend and verify committed bundle
+        run: |
+          npm ci --prefix ui --no-audit --no-fund
+          npm run typecheck --prefix ui
+          npm run build --prefix ui
+          git diff --exit-code -- internal/web/static || { echo "internal/web/static 与 ui/src 不一致，请重新 npm run build 并提交" >&2; exit 1; }
       - name: Check and test with PostgreSQL, Chrome and FFmpeg
         env:
           TEST_BROWSER: chrome
