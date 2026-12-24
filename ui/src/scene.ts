@@ -451,6 +451,22 @@ async function openEditor(path: string, next = homeURL, push = true) {
   }
 }
 
+// Updating an existing video's consent must not replace a pending upload or
+// discard the score being typed for the next attempt.
+async function refreshConsent(form: HTMLFormElement, next: URL) {
+  const page = await fetchPage(next.pathname, new AbortController().signal);
+  const fresh = page.document.querySelector<HTMLFormElement>('form.video-consent');
+  const record = form.closest('.fm-submit');
+  if (!record) return;
+  if (!fresh || get<HTMLInputElement>('[name=submission]', fresh).value !== get<HTMLInputElement>('[name=submission]', form).value) {
+    throw new Error('当前成绩已变更，请刷新页面确认视频授权状态');
+  }
+  form.replaceWith(fresh);
+  get('.history-row[data-current] small', record).replaceWith(get('.history-row[data-current] small', page.document));
+  get('button', fresh).focus({preventScroll: true});
+  notify('视频公开授权已更新');
+}
+
 async function committed(next: URL) {
   const submitted = active!.kind === 'submit', path = active!.path;
   const destination = submitted ? route('submit') : homeURL;
@@ -610,6 +626,8 @@ main.addEventListener('submit', async event => {
   if (!(form instanceof HTMLFormElement) || form.method !== 'post' || event.defaultPrevented) return;
   event.preventDefault();
   if (posting) return;
+  const prompt = event.submitter?.dataset.confirm;
+  if (prompt && !confirm(prompt)) return;
   posting = true;
   form.setAttribute('aria-busy', 'true');
   try {
@@ -635,7 +653,8 @@ main.addEventListener('submit', async event => {
     if (!result.next) throw new Error('请刷新确认提交结果');
     const next = new URL(result.next, location.href);
     if (next.origin !== location.origin) throw new Error('外部跳转');
-    if (active && (next.pathname === '/races' || next.pathname === route('submit'))) await committed(next);
+    if (form.matches('.video-consent') && next.href === form.action) await refreshConsent(form, next);
+    else if (active && (next.pathname === '/races' || next.pathname === route('submit'))) await committed(next);
     else go(next);
   } catch (error) {
     problem(error instanceof TypeError ? new Error('连接中断，请确认提交结果后再试') : error);

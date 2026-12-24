@@ -25,7 +25,8 @@ function mountSignup(surface: Surface): void {
 
 function mountSubmit(surface: Surface): void {
   const { source, desk } = surface;
-  const form = source.querySelector<HTMLFormElement>('form');
+  // The consent form remains available even after the last attempt.
+  const form = source.querySelector<HTMLFormElement>('form.submit-form');
   const aside = source.querySelector('aside')!;
   const sections = aside.querySelectorAll<HTMLElement>('section');
   const current = sections[0]!;

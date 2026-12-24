@@ -55,6 +55,12 @@ export function mountDirectory(page: string, source: HTMLElement, camera: Return
     desk.classList.add('docs');
     desk.append(...source.childNodes);
   }
-  get('#toBoard span').textContent = label;
+  const titleBar = get('#toBoard');
+  titleBar.removeAttribute('aria-expanded');
+  if (page !== 'forum_post') {
+    titleBar.setAttribute('role', 'heading');
+    titleBar.setAttribute('aria-level', '1');
+  }
+  get('span', titleBar).textContent = label;
   if (camera.open('directory')) desk.animate([{opacity: 0, translate: '0 8px'}, {opacity: 1, translate: 'none'}], {duration: 240, easing: 'ease-out'});
 }

@@ -95,7 +95,7 @@
         </div>
         <progress class="meter" value="{{.Attempts}}" max="{{if gt .Limit 0}}{{.Limit}}{{else}}1{{end}}"></progress>
         {{range .History}}{{if .Current}}
-        <form method="post" class="stack">
+        <form method="post" action="/tracks/{{$.Data.TrackID}}/submit" class="stack video-consent">
           {{template "csrf" $}}<input type="hidden" name="team" value="{{.TeamID}}"><input type="hidden" name="submission" value="{{.ID}}">
           <div class="spread">
             <span class="small">当前视频{{if .Consent}}已授权公开{{else}}未授权公开{{end}}</span>

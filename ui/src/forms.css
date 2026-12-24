@@ -385,6 +385,7 @@
   color: var(--muted, #626265);
 }
 
+.fm-desk .video-consent button,
 .fm-desk .history-row .btn {
   display: inline-flex;
   flex: none;
@@ -404,6 +405,7 @@
   transition: background-color var(--quick), color var(--quick);
 }
 
+.fm-desk .video-consent button:hover,
 .fm-desk .history-row .btn:hover {
   background: var(--ink);
   color: var(--paper);
