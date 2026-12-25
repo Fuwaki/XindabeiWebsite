@@ -1,0 +1,41 @@
+{{define "video_reviews"}}{{template "head" .}}
+{{template "admin_nav" .}}
+<div class="spread">
+  <nav class="row" aria-label="审核范围">
+    <a class="btn {{if not .Data.Mine}}primary{{end}}" href="/admin/reviews" {{if not .Data.Mine}}aria-current="page"{{end}}>待审核</a>
+    <a class="btn {{if .Data.Mine}}primary{{end}}" href="/admin/reviews?view=mine" {{if .Data.Mine}}aria-current="page"{{end}}>我的审核记录</a>
+  </nav>
+  {{if not .Data.Mine}}<small>仅显示负责且未参赛的组别，先提交的排在前面。通过或驳回后，不能再报名该组。</small>{{end}}
+</div>
+{{range .Data.Items}}
+<article class="panel video-review">
+  {{if not $.Data.Mine}}<video controls playsinline preload="none" aria-label="{{.Team}}的比赛视频" src="/videos/{{.Video}}"></video>{{end}}
+  <div class="stack">
+    <div>
+      <div class="small">{{.Title}} · {{.Track}}</div>
+      <div class="spread"><h2>{{.Team}}</h2><strong class="mono-num">{{.Score}} {{.Unit}}</strong></div>
+      {{if .Raw}}<p>{{.Summary}}</p>{{end}}
+      <div class="spread small"><span>{{.Name}} · {{timefmt .At}} 提交</span><a href="/videos/{{.Video}}" target="_blank" rel="noopener">单独打开视频</a></div>
+    </div>
+    {{if $.Data.Mine}}
+    <div>{{template "attempt_status" .}} <small>{{timefmt .ReviewedAt}} 审核</small></div>
+    {{else}}
+    <form class="stack" method="post" action="/tracks/{{.TrackID}}/review">
+      {{template "csrf" $}}<input type="hidden" name="submission" value="{{.ID}}">
+      <label>驳回原因（驳回时必填，队员可见）<input name="reason" maxlength="200" required placeholder="例如：画面未拍到计时器读数"></label>
+      <div class="row">
+        <button type="submit" name="decision" value="approve" formnovalidate class="primary" data-confirm="确认已核对“{{.Team}}”的视频，通过 {{.Score}} {{.Unit}}？">审核通过</button>
+        <button type="submit" name="decision" value="reject" class="danger" data-confirm="确认驳回“{{.Team}}”的本次成绩？仍占一次提交机会。">驳回</button>
+      </div>
+    </form>
+    {{end}}
+  </div>
+</article>
+{{else}}
+<div class="panel">{{if .Data.Prev}}本页已无记录，请返回上一页。{{else if .Data.Mine}}还没有审核记录。{{else}}当前没有可由你审核的视频。{{end}}</div>
+{{end}}
+{{if or .Data.Prev .Data.Next}}<nav class="pagination" aria-label="审核记录翻页">
+{{if .Data.Prev}}<a class="btn" href="?p={{.Data.Prev}}{{if .Data.Mine}}&view=mine{{end}}">上一页</a>{{end}}
+{{if .Data.Next}}<a class="btn" href="?p={{.Data.Next}}{{if .Data.Mine}}&view=mine{{end}}">下一页</a>{{end}}
+</nav>{{end}}
+{{template "foot" .}}{{end}}

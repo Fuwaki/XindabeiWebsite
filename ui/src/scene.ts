@@ -128,6 +128,7 @@ function outlook(track: HTMLElement) {
   if (!home) return '';
   const event = track.parentElement!.dataset;
   if (membership(track)) return event.submit === 'true' && deadline(Number(event.due)) ? '成绩提交 ' + deadline(Number(event.due)) : '';
+  if (track.hasAttribute('data-reviewed')) return '已审核本组成绩，不能报名本组';
   const until = event.signup === 'true' ? deadline(Number(event.end)) : '';
   return [`${track.dataset.count} 队报名`, until || event.status].join(' · ');
 }
@@ -138,7 +139,7 @@ function renderReading() {
   instrument.hidden = false;
   if (mode === 'edit' && active?.reading) readout(...active.reading);
   else if (current && membership(current)) {
-    const value = stats?.score || score;
+    const value = stats?.score ?? score;
     const status = stats?.rank ? [`第 ${stats.rank} 名`, stats.gap].filter(Boolean).join(' · ') : value ? '已报名' : '已报名 · 等待首个成绩';
     readout('我的队伍', value || blank(unit), unit, team || stats?.team || '我的队伍', status);
   } else if (mode === 'board' && board.reading) readout(...board.reading);
@@ -160,7 +161,7 @@ function show(next: Focus) {
     const kept = current && drafts.get(route(joined ? 'submit' : 'signup'));
     resume.hidden = !active || next === 'edit';
     resume.textContent = active?.kind === 'submit' ? '成绩与记录' : active?.kind === 'signup' ? '继续报名' : active?.path.startsWith('/register') ? '继续注册' : '继续登录';
-    signup.hidden = !!active || !!joined || event?.signup !== 'true';
+    signup.hidden = !!active || !!joined || event?.signup !== 'true' || !!current?.hasAttribute('data-reviewed');
     signup.textContent = guest ? '登录报名' : kept ? '继续报名' : '组建队伍';
     timing.hidden = !!active || !joined || event?.submit !== 'true' || !canSubmit;
     timing.textContent = kept ? '继续提交成绩' : '提交成绩与记录';
@@ -271,7 +272,8 @@ function showRegistration() {
     rows.className = 'registration-rows';
     for (const track of event.querySelectorAll<HTMLElement>('button[data-id]')) {
       const team = membership(track);
-      const available = !team && event.dataset.signup === 'true';
+      const reviewed = track.hasAttribute('data-reviewed');
+      const available = !team && !reviewed && event.dataset.signup === 'true';
       const row = document.createElement(available ? 'a' : 'div');
       const state = document.createElement('em');
       if (row instanceof HTMLAnchorElement) {
@@ -285,7 +287,7 @@ function showRegistration() {
         };
         state.textContent = guest ? '登录报名' : '立即报名';
       } else {
-        state.textContent = team ? `已报名 · ${team.dataset.team}` : event.dataset.unavailable!;
+        state.textContent = team ? `已报名 · ${team.dataset.team}` : reviewed ? '已审核 · 不可参赛' : event.dataset.unavailable!;
       }
       row.append(track.textContent!, state);
       rows.append(row);
@@ -357,8 +359,9 @@ function groupChoices() {
       const state = document.createElement('em');
       const joined = !!membership(track), selected = track === current;
       button.setAttribute('aria-pressed', String(selected));
-      button.disabled = action === 'submit' ? !joined : action === 'signup' && !selected && (joined || (home && event.dataset.signup !== 'true'));
-      state.textContent = joined ? '已报名' : button.disabled ? action === 'submit' ? '未报名' : event.dataset.status || '' : track.dataset.count ? `${track.dataset.count} 队` : '';
+      const reviewed = track.hasAttribute('data-reviewed');
+      button.disabled = action === 'submit' ? !joined : action === 'signup' && !selected && (joined || reviewed || (home && event.dataset.signup !== 'true'));
+      state.textContent = joined ? '已报名' : reviewed ? '已审核' : button.disabled ? action === 'submit' ? '未报名' : event.dataset.status || '' : track.dataset.count ? `${track.dataset.count} 队` : '';
       button.append(number, name, state);
       button.onclick = () => {
         groupMenu.hidePopover?.();
@@ -451,6 +454,38 @@ async function openEditor(path: string, next = homeURL, push = true) {
   }
 }
 
+// Refresh review results without replacing a new attempt's inputs or upload.
+async function refreshReviews(button: HTMLButtonElement) {
+  const sheet = active;
+  if (sheet?.kind !== 'submit' || posting) return;
+  button.disabled = true;
+  try {
+    const page = await fetchPage(sheet.path, new AbortController().signal);
+    if (active !== sheet || posting || !button.isConnected) return;
+    const fresh = page.document.querySelector<HTMLElement>('#source');
+    const period = get('.fm-period', formDesk);
+    const next = fresh?.querySelector<HTMLElement>('.poster-period');
+    if (!fresh || !next || next.dataset.attempts !== period.dataset.attempts || next.dataset.team !== period.dataset.team) {
+      throw new Error('队伍或提交次数有变，请刷新页面确认');
+    }
+    const aside = get('aside', fresh);
+    const [currentScore, history] = aside.querySelectorAll('section');
+    currentScore!.classList.add('fm-current');
+    history!.classList.add('fm-history');
+    get('.fm-current', formDesk).replaceWith(currentScore!);
+    get('.fm-history', formDesk).replaceWith(history!);
+    get('.review-progress div', formDesk).replaceWith(get('.review-progress div', aside));
+    sheet.best = current?.parentElement?.dataset.cup === 'true' ? history!.querySelector<HTMLElement>('[data-current]')?.dataset.current : undefined;
+    score = period.dataset.score = next.dataset.score!;
+    period.dispatchEvent(new Event('form-refresh'));
+    notify('已刷新提交记录');
+  } catch (error) {
+    if (active === sheet) problem(error);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 // Updating an existing video's consent must not replace a pending upload or
 // discard the score being typed for the next attempt.
 async function refreshConsent(form: HTMLFormElement, next: URL) {
@@ -479,8 +514,8 @@ async function committed(next: URL) {
     if (!fresh || page.url.pathname !== new URL(destination, location.href).pathname) return go(next);
     if (submitted) {
       attachForm(fresh, destination);
-      focus(board.url ? 'board' : 'edit');
-      notify('已提交，当前成绩以审核和计分规则为准。');
+      focus('edit');
+      notify('已提交，视频审核通过后计分。');
     } else {
       const updated = get('#mine', fresh);
       if (mine) mine.replaceWith(updated);
@@ -608,7 +643,11 @@ function mountTracks() {
       focus(state.mode, false);
     }
   });
-  window.addEventListener('pageshow', () => formDesk.querySelector('form')?.dispatchEvent(new Event('form-refresh')));
+  formDesk.addEventListener('click', event => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('.refresh-reviews');
+    if (button) void refreshReviews(button);
+  });
+  window.addEventListener('pageshow', () => formDesk.querySelector('.fm-period')?.dispatchEvent(new Event('form-refresh')));
   const touched = () => { if (active) active.dirty = true; };
   editor.addEventListener('input', touched);
   editor.addEventListener('change', touched);

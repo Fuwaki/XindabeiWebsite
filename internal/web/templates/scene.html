@@ -8,6 +8,10 @@
 </dialog>
 <div hidden id="options">
   <div id="menuItems" class="stack" {{with .User}}data-name="{{.Name}}"{{end}}>
+    {{if staff .User}}<form method="post" action="/account">{{template "csrf" .}}
+      <input type="hidden" name="action" value="view"><input type="hidden" name="view" value="classic">
+      <button>返回管理后台</button><small>选手视角 · 本人报名和提交真实生效</small>
+    </form>{{end}}
     {{if .User}}<a href="/account">{{or .User.Name "个人资料"}} · 账号设置</a>{{else}}<a href="/login">登录</a><a href="/register">注册账号</a>{{end}}
     {{if or (not .User) (can .User "race.read")}}
       {{if or (eq .Scene "races") (eq .Scene "auth_login") (eq .Scene "auth_register")}}<button id="registrationMenu">竞赛报名</button>{{else}}<a href="/races#registration">竞赛报名</a>{{end}}
@@ -27,7 +31,7 @@
       <span id="eventTitle">{{.Data.Race.Title}}</span>
     {{end}}
     <div id="groups" data-current="{{$id}}" data-board="{{$board}}" data-submit="{{$submit}}" data-signup="{{and $open (can .User "race.signup")}}" data-cup="{{if eq .Scene "submission"}}{{.Data.Xinda}}{{else}}{{.Data.Race.Xinda}}{{end}}">
-      {{range .Data.Groups}}<button data-id="{{.ID}}" {{if .Team}}data-joined{{end}} data-unit="{{.Unit}}">{{.Name}}</button>{{end}}
+      {{range .Data.Groups}}<button data-id="{{.ID}}" {{if .Team}}data-joined{{end}} {{if .Reviewed}}data-reviewed{{end}} data-unit="{{.Unit}}">{{.Name}}</button>{{end}}
     </div>
   {{end}}
 </div>
@@ -47,11 +51,11 @@
         {{end}}
         {{if and $open (not $allowed)}}当前账号没有报名权限，请联系赛事管理员。{{end}}
       </div>
-      {{if and (not .Pending) .SelfSubmit}}<div>成绩提交（北京）<br>{{timefmt .SubmitStart}} — {{timefmt .SubmitEnd}}<br>每队限 {{.SubmitLimit}} 次</div>{{end}}
+      {{if and (not .Pending) .SelfSubmit}}<div>成绩提交（北京）<br>{{timefmt .SubmitStart}} — {{timefmt .SubmitEnd}}<br>每队限 {{.SubmitLimit}} 次，视频审核通过后计分</div>{{end}}
       {{with .Details}}<div class="details">{{.}}</div>{{end}}
     </div>
     {{range .Tracks}}
-      <button data-id="{{.ID}}" {{if and $open $allowed}}data-signup-url="/tracks/{{.ID}}/signup"{{end}} data-count="{{.Count}}" data-unit="{{.Unit}}" data-rule="{{.Unit}} · {{if .Asc}}越低越好{{else}}越高越好{{end}}">{{.Name}}</button>
+      <button data-id="{{.ID}}" {{if .Reviewed}}data-reviewed{{else if and $open $allowed}}data-signup-url="/tracks/{{.ID}}/signup"{{end}} data-count="{{.Count}}" data-unit="{{.Unit}}" data-rule="{{.Unit}} · {{if .Asc}}越低越好{{else}}越高越好{{end}}">{{.Name}}</button>
     {{end}}
     {{if .Xinda}}{{range .Tracks}}<details class="calculator" data-tool="{{.ID}}"><summary>{{.Name}}计分器</summary>{{template "cup_timing" .Name}}</details>{{end}}{{end}}
   </section>

@@ -31,6 +31,7 @@ type racePage struct {
 type trackChoice struct {
 	ID, Team   int64
 	Name, Unit string
+	Reviewed   bool
 }
 
 // Keep group numbers stable across views, including tracks without a score.
@@ -39,8 +40,9 @@ func (s *raceApp) trackChoices(r *http.Request, id int64) ([]trackChoice, error)
 	if !s.ParticipantView(r) {
 		return nil, nil
 	}
-	rows, err := s.DB.Query(r.Context(), `SELECT t.id,coalesce(m.team_id,0),t.name,t.unit
+	rows, err := s.DB.Query(r.Context(), `SELECT t.id,coalesce(m.team_id,0),t.name,t.unit,coalesce(v.reviewed,false)
   FROM race_tracks t LEFT JOIN race_members m ON m.track_id=t.id AND m.user_id=$2
+  LEFT JOIN race_review_tracks v ON v.track_id=t.id AND v.user_id=$2
   WHERE t.race_id=(SELECT race_id FROM race_tracks WHERE id=$1) ORDER BY t.id`, id, u.ID)
 	if err != nil {
 		return nil, err
@@ -58,6 +60,16 @@ func (s *raceApp) signup(w http.ResponseWriter, r *http.Request) {
 		web.Fail(w, r, 400, "不在报名时间内")
 		return
 	}
+	var reviewed bool
+	if err := s.DB.QueryRow(r.Context(), `SELECT EXISTS (SELECT FROM race_review_tracks
+ WHERE user_id=$1 AND track_id=$2 AND reviewed)`, web.Current(r).ID, t.ID).Scan(&reviewed); err != nil {
+		raceError(w, r, err)
+		return
+	}
+	if reviewed {
+		web.Fail(w, r, 400, "你已审核过本组成绩，不能再报名本组")
+		return
+	}
 	d := racePage{Race: e, Track: t}
 	d.Groups, err = s.trackChoices(r, t.ID)
 	if err != nil {
@@ -73,6 +85,7 @@ func (s *raceApp) signup(w http.ResponseWriter, r *http.Request) {
 type raceTx struct {
 	pgx.Tx
 	deletedVideo string
+	skipBoard    bool // A pending or rejected submission has no public effect.
 }
 
 type raceChange func(*http.Request, *raceTx, race, raceTrack) (int64, error)
@@ -96,7 +109,8 @@ func (s *raceApp) change(fn raceChange) http.HandlerFunc {
 		change := raceTx{Tx: tx}
 		id, err := fn(r, &change, e, t)
 		var event raceEvent
-		if err == nil && id != 0 {
+		updateBoard := id != 0 && !change.skipBoard
+		if err == nil && updateBoard {
 			_, err = tx.Exec(ctx, "UPDATE race_tracks SET revision=revision+1 WHERE id=$1", t.ID)
 			if err == nil && e.Board {
 				event, err = raceDelta(ctx, tx, t, id)
@@ -116,13 +130,16 @@ func (s *raceApp) change(fn raceChange) http.HandlerFunc {
 			raceError(w, r, err)
 			return
 		}
-		if e.Board && id != 0 {
+		if e.Board && updateBoard {
 			s.hub.publish(t.ID, event)
 		}
 		if change.deletedVideo != "" {
 			video.RemoveFiles(s.VideoDir, change.deletedVideo)
 		}
 		dst := "/races"
+		if strings.HasSuffix(r.URL.Path, "/review") {
+			dst = "/admin/reviews"
+		}
 		if strings.HasSuffix(r.URL.Path, "/score") || strings.HasSuffix(r.URL.Path, "/entries") || strings.HasSuffix(r.URL.Path, "/submit") {
 			dst = r.URL.Path
 		}
@@ -192,7 +209,9 @@ func (s *raceApp) register(r *http.Request, tx *raceTx, e race, t raceTrack) (in
 		}
 		var uid int64
 		var email string
-		err = tx.QueryRow(ctx, "SELECT id,email FROM users WHERE name=$1 AND student_id=$2 AND has_permission(id,'race.signup') FOR SHARE", name, studentID).Scan(&uid, &email)
+		var reviewed bool
+		err = tx.QueryRow(ctx, `SELECT id,email,EXISTS (SELECT FROM race_review_tracks WHERE user_id=users.id AND track_id=$3 AND reviewed)
+ FROM users WHERE name=$1 AND student_id=$2 AND has_permission(id,'race.signup') FOR SHARE`, name, studentID, t.ID).Scan(&uid, &email, &reviewed)
 		if err == pgx.ErrNoRows {
 			return 0, raceProblem("队员 " + key + " 的姓名和学号未匹配到可报名账号")
 		}
@@ -201,6 +220,9 @@ func (s *raceApp) register(r *http.Request, tx *raceTx, e race, t raceTrack) (in
 		}
 		if i == 1 && web.Current(r).ID != uid {
 			return 0, raceProblem("队员 1 须为当前登录用户")
+		}
+		if reviewed {
+			return 0, raceProblem("队员 " + key + " 已审核过本组成绩，不能报名本组")
 		}
 		_, err = tx.Exec(ctx, "INSERT INTO race_members(track_id,team_id,user_id,position,answers) VALUES ($1,$2,$3,$4,$5)", t.ID, id, uid, i, answers)
 		if err != nil {

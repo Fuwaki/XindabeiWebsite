@@ -41,9 +41,9 @@
 <header class="bar"><div class="wrap top">
 <a class="brand" href="/" data-nav title="湖南科技大学 · {{siteName}}">{{siteName}}</a>
 <nav class="mainnav" aria-label="主导航">
-<a href="/races{{if not (staff .User)}}#registration{{end}}" data-nav {{if eq .Active "races"}}aria-current="page"{{end}}>竞赛报名</a>
-<a href="/submissions" data-nav {{if eq .Active "submissions"}}aria-current="page"{{end}}>成绩提交</a>
-<a href="/boards" data-nav {{if eq .Active "boards"}}aria-current="page"{{end}}>排行榜</a>
+{{if or (not .User) (can .User "race.read")}}<a href="/races{{if not (staff .User)}}#registration{{end}}" data-nav {{if eq .Active "races"}}aria-current="page"{{end}}>竞赛报名</a>{{end}}
+{{if or (not .User) (can .User "race.submit")}}<a href="/submissions" data-nav {{if eq .Active "submissions"}}aria-current="page"{{end}}>成绩提交</a>{{end}}
+{{if or (not .User) (can .User "race.board")}}<a href="/boards" data-nav {{if eq .Active "boards"}}aria-current="page"{{end}}>排行榜</a>{{end}}
 <span class="nav-glide" aria-hidden="true"></span>
 </nav>
 <div class="usernav">

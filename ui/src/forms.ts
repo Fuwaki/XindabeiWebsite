@@ -37,12 +37,10 @@ function mountSubmit(surface: Surface): void {
 
   const team = period.dataset.team!;
   const unit = period.dataset.unit!;
-  const score = period.dataset.score ?? '';
   const attempts = period.dataset.attempts!;
   const limit = period.dataset.limit!;
   const status = statusNode.textContent!.trim();
   const summary = `已提交 ${attempts} / ${limit} 次 · ${status}`;
-  const baseValue = score === '' ? blank(unit) : score;
 
   desk.classList.add('fm-desk', 'fm-submit');
   desk.append(heading('timingTitle', '成绩提交'));
@@ -53,6 +51,8 @@ function mountSubmit(surface: Surface): void {
   statusNode.classList.add('fm-status');
   meta.append(period, statusNode);
   desk.append(meta);
+  const progress = aside.querySelector('.review-progress');
+  if (progress) desk.append(progress);
 
   if (form) {
     form.classList.add('fm-form');
@@ -69,7 +69,7 @@ function mountSubmit(surface: Surface): void {
     desk.append(history);
   }
 
-  const renderBase = () => surface.readout('当前成绩', baseValue, unit, team, summary);
+  const renderBase = () => surface.readout('当前成绩', period.dataset.score || blank(unit), unit, team, summary);
   let sync: () => void = renderBase;
 
   if (form) {
@@ -107,7 +107,7 @@ function mountSubmit(surface: Surface): void {
     form.addEventListener('change', sync);
   }
 
-  form?.addEventListener('form-refresh', sync);
+  period.addEventListener('form-refresh', sync);
   sync();
 }
 

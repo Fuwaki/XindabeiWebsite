@@ -41,6 +41,7 @@ type raceTrack struct {
 	Asc        bool
 	Version    int64
 	Count      int
+	Reviewed   bool
 }
 
 func (e race) Open() bool {
@@ -78,7 +79,11 @@ func Register(a *web.App, mux *http.ServeMux) {
 				web.Fail(w, r, 403, "无此竞赛权限")
 				return
 			}
-			if r.Method == "POST" && !s.Allow(fmt.Sprintf("%s:%d", permission, u.ID), map[string]int{"race.signup": 15, "race.manage": 30, "race.entries": 120, "race.score": 180, "race.submit": 20}[permission], time.Minute) {
+			if permission == "race.score" && r.Method == "POST" && r.PostFormValue("decision") == "delete" && !u.Can("race.delete") {
+				web.Fail(w, r, 403, "没有删除视频成绩的权限")
+				return
+			}
+			if r.Method == "POST" && !s.Allow(fmt.Sprintf("%s:%d", permission, u.ID), map[string]int{"race.signup": 15, "race.manage": 30, "race.entries": 120, "race.score": 180, "race.review": 120, "race.submit": 20}[permission], time.Minute) {
 				web.Fail(w, r, 429, "操作频繁，请稍后再试")
 				return
 			}
@@ -97,6 +102,8 @@ func Register(a *web.App, mux *http.ServeMux) {
 	route("POST /tracks/{id}/entries", "race.entries", s.change(s.removeMember))
 	route("GET /tracks/{id}/score", "race.score", s.roster)
 	route("POST /tracks/{id}/score", "race.score", s.change(s.score))
+	route("GET /admin/reviews", "race.review", s.reviews)
+	route("POST /tracks/{id}/review", "race.review", s.change(s.review))
 	route("GET /submissions", "race.submit", s.submissions)
 	route("GET /tracks/{id}/submit", "race.submit", s.submitPage)
 	route("POST /tracks/{id}/submit", "race.submit", s.change(s.submit))
@@ -162,7 +169,9 @@ func pageParam(r *http.Request) int {
 // raceListData loads the /races view model for both the HTML page and its JSON twin.
 func (s *raceApp) raceListData(ctx context.Context, u *web.User, p int) (raceList, error) {
 	var d raceList
+	var uid int64
 	if u != nil {
+		uid = u.ID
 		rows, err := s.DB.Query(ctx, `SELECT t.id,r.title,t.name,g.name,coalesce(trim_scale(g.score)::text,''),m.position=1,r.board,r.self_submit
   FROM race_members m JOIN race_teams g ON g.id=m.team_id JOIN race_tracks t ON t.id=m.track_id JOIN races r ON r.id=t.race_id
   WHERE user_id=$1 ORDER BY r.reg_end DESC,t.id`, u.ID)
@@ -178,9 +187,10 @@ func (s *raceApp) raceListData(ctx context.Context, u *web.User, p int) (raceLis
 	}
 	d.Prev = p - 1
 	rows, err := s.DB.Query(ctx, `SELECT `+raceCols+`,t.id,t.name,t.unit,t.ascending,
- (SELECT count(*) FROM race_teams WHERE track_id=t.id)
+ (SELECT count(*) FROM race_teams WHERE track_id=t.id),coalesce(v.reviewed,false)
  FROM (SELECT * FROM races ORDER BY pending_schedule,reg_end>=now() DESC, reg_end DESC,id DESC LIMIT 11 OFFSET $1) r
- JOIN race_tracks t ON t.race_id=r.id ORDER BY r.pending_schedule,r.reg_end>=now() DESC,r.reg_end DESC,r.id DESC,t.id`, 10*(p-1))
+ JOIN race_tracks t ON t.race_id=r.id LEFT JOIN race_review_tracks v ON v.track_id=t.id AND v.user_id=$2
+ ORDER BY r.pending_schedule,r.reg_end>=now() DESC,r.reg_end DESC,r.id DESC,t.id`, 10*(p-1), uid)
 	if err != nil {
 		return d, err
 	}
@@ -189,7 +199,7 @@ func (s *raceApp) raceListData(ctx context.Context, u *web.User, p int) (raceLis
 	for rows.Next() {
 		var e race
 		var t raceTrack
-		if err = rows.Scan(append(e.dest(), &t.ID, &t.Name, &t.Unit, &t.Asc, &t.Count)...); err != nil {
+		if err = rows.Scan(append(e.dest(), &t.ID, &t.Name, &t.Unit, &t.Asc, &t.Count, &t.Reviewed)...); err != nil {
 			return d, err
 		}
 		if last == nil || last.ID != e.ID {
@@ -234,7 +244,7 @@ func (s *raceApp) edit(w http.ResponseWriter, r *http.Request) {
 			raceError(w, r, err)
 			return
 		}
-		rows, err := s.DB.Query(ctx, "SELECT id,name,unit,ascending,revision,0 FROM race_tracks WHERE race_id=$1 ORDER BY id", e.ID)
+		rows, err := s.DB.Query(ctx, "SELECT id,name,unit,ascending,revision,0,false FROM race_tracks WHERE race_id=$1 ORDER BY id", e.ID)
 		if err == nil {
 			e.Tracks, err = pgx.CollectRows(rows, pgx.RowToStructByPos[raceTrack])
 		}

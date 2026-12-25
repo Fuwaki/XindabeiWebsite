@@ -1,3 +1,11 @@
+{{define "attempt_status"}}
+{{if eq .Review "pending"}}<span class="badge">待审核</span>
+{{else if eq .Review "rejected"}}<span class="badge">已驳回</span><span class="small">原因：{{.Reason}}</span>
+{{else if not .Valid}}<span class="muted small">已作废</span>
+{{else if .Current}}<span class="badge">当前成绩</span>
+{{else}}<span class="muted small">审核通过</span>{{end}}
+{{end}}
+
 {{define "submissions"}}{{template "head" .}}
 <section class="poster-bleed poster-hero poster-compact">
   <div class="wrap poster-in">
@@ -68,6 +76,7 @@
       {{if .Allowed}}
       <form method="post" class="stack submit-form">
       {{template "csrf" $}}<input type="hidden" name="team" value="{{.ID}}">
+      <small>提交后须经视频审核才计分。待审核或驳回不改变当前成绩，均占一次提交机会。</small>
       {{if .Xinda}}
       {{template "cup_timing" .Track}}
       {{if not $.Scene}}<script defer src="{{asset "timing.js"}}"></script>{{end}}
@@ -85,6 +94,12 @@
   </div>
 
   <aside class="editorial-side stack">
+    {{if .Data.History}}
+    <div class="spread review-progress" role="status">
+      {{with index .Data.History 0}}<div>最近提交 · {{.Score}} {{$.Data.Unit}} {{template "attempt_status" .}}</div>{{end}}
+      {{if .Scene}}<button type="button" class="refresh-reviews">刷新记录</button>{{end}}
+    </div>
+    {{end}}
     {{with .Data}}
     <section class="editorial-section">
       <div class="editorial-head spread"><h2>当前成绩</h2><span class="small muted mono-num">{{.Attempts}} / {{.Limit}} 次</span></div>
@@ -116,7 +131,7 @@
         {{range .Data.History}}
         <div class="spread history-row" {{if .Current}}data-current="{{.Score}}"{{end}}>
           <div class="stack history-meta">
-            <div class="row"><strong class="mono-num">{{.Score}} {{$.Data.Unit}}</strong> {{if .Current}}<span class="badge">当前成绩</span>{{else if not .Valid}}<span class="muted small">已作废</span>{{end}}</div>
+            <div class="row"><strong class="mono-num">{{.Score}} {{$.Data.Unit}}</strong> {{template "attempt_status" .}}</div>
             {{if .Raw}}<div class="small">{{.Summary}}</div>{{end}}
             <small class="muted">{{if .Consent}}视频已授权公开{{else}}视频未授权公开{{end}}</small>
             <div class="small muted">{{.Name}} · <span class="mono-num">{{timefmt .At}}</span></div>

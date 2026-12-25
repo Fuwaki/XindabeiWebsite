@@ -16,7 +16,7 @@ import (
 
 func TestSubmissionLatest(t *testing.T) {
 	a := testkit.New(t)
-	seedUsers(t, a, 4)
+	seedUsers(t, a, 6)
 	h := routes(a)
 	run := func(user int, path string, v url.Values, status int) string {
 		t.Helper()
@@ -66,6 +66,50 @@ func TestSubmissionLatest(t *testing.T) {
 	post(2, 1, 1, "12.1234", 400)
 	post(2, 1, 1, "12", 303)
 	post(2, 1, 1, "10", 400)
+	approve := url.Values{"submission": {"1"}, "decision": {"approve"}}
+	run(4, "/admin/reviews", nil, 403)
+	run(4, "/tracks/1/review", approve, 403)
+	exec(`INSERT INTO user_permissions(user_id,permission,allowed) VALUES (4,'race.review',true),(3,'race.review',true),(5,'race.review',true),(6,'race.score',true);
+ INSERT INTO race_review_tracks(user_id,track_id,assigned) VALUES(3,1,true),(4,1,true)`)
+	for _, id := range []int{4, 5} { // Same track, different team; or unassigned reviewer.
+		if strings.Contains(run(id, "/admin/reviews", nil, 200), video(1)) {
+			t.Fatal("out-of-scope video in queue")
+		}
+		run(id, "/tracks/1/review", approve, 400)
+	}
+	exec(`INSERT INTO race_review_tracks(user_id,track_id,assigned) VALUES(5,1,true)`)
+	if strings.Contains(run(6, "/tracks/1/score", nil, 200), "删除并返还次数") {
+		t.Fatal("scoring alone must not allow permanent deletion")
+	}
+	run(6, "/tracks/1/score", url.Values{"decision": {"delete"}, "submission": {"1"}}, 403)
+	run(6, "/tracks/1/review", approve, 403)
+	if html := run(3, "/admin/reviews", nil, 200); strings.Contains(html, video(1)) {
+		t.Fatal("a reviewer cannot handle their own team")
+	}
+	run(3, "/tracks/1/review", approve, 400)
+	run(4, "/tracks/1/score", nil, 403)
+	run(4, "/admin/users", nil, 403)
+	if html := run(5, "/admin/reviews", nil, 200); !strings.Contains(html, video(1)) || strings.Contains(html, video(2)) {
+		t.Fatal("only submitted videos belong in the queue")
+	}
+	if html := run(2, "/tracks/1/submit", nil, 200); !strings.Contains(html, "待审核") || strings.Contains(html, "data-current=\"12\"") {
+		t.Fatal("unreviewed attempt must not become current")
+	}
+	if html := run(4, "/api/tracks/1/board", nil, 200); strings.Contains(html, "甲队") || strings.Contains(html, video(1)) {
+		t.Fatal("a pending attempt appeared on the public board")
+	}
+	run(1, "/tracks/1/score", url.Values{"submission": {"1"}, "decision": {"restore"}}, 400)
+	run(5, "/tracks/1/review", approve, 303)
+	run(1, "/tracks/1/review", approve, 400)
+	if html := run(5, "/admin/reviews?view=mine", nil, 200); !strings.Contains(html, video(1)) || !strings.Contains(html, "当前成绩") {
+		t.Fatal("reviewer cannot see their own decision")
+	}
+	exec("DELETE FROM user_permissions WHERE permission='race.review'")
+	run(5, "/admin/reviews?view=mine", nil, 403)
+	run(5, "/tracks/1/signup", nil, 400)
+	run(5, "/tracks/1/signup", url.Values{"team": {"三队"}, "name1": {"成员5"}, "student_id1": {"025-a5"}}, 400)
+	asMember := url.Values{"team": {"三队"}, "name1": {"成员6"}, "student_id1": {"025-a6"}, "name2": {"成员5"}, "student_id2": {"025-a5"}}
+	run(6, "/tracks/1/signup", asMember, 400)
 	add(3, 1, true)
 	server := httptest.NewServer(h)
 	defer server.Close()
@@ -84,6 +128,11 @@ func TestSubmissionLatest(t *testing.T) {
 		t.Fatal("SSE not connected", read.Text())
 	}
 	post(3, 1, 3, "15.601", 303)
+	if html := run(4, "/tracks/1/board", nil, 200); !strings.Contains(html, video(1)) || strings.Contains(html, video(3)) {
+		t.Fatal("a pending score replaced the approved score")
+	}
+	approve.Set("submission", "2")
+	run(1, "/tracks/1/review", approve, 303)
 	check := func(score string, n int) {
 		t.Helper()
 		vid := ""
@@ -159,16 +208,31 @@ func TestSubmissionLatest(t *testing.T) {
 	run(1, "/tracks/1/score", decision, 303)
 	check("20", 0)
 	run(1, "/tracks/1/score", decision, 404)
+	run(6, "/tracks/1/signup", asMember, 400) // Removing the video must not clear the conflict.
 	if html := run(3, "/tracks/1/submit", nil, 200); strings.Contains(html, video(1)) || !strings.Contains(html, "已提交 1 / 2 次") {
 		t.Fatal("deletion must remove the video and refund exactly one team attempt")
 	}
 	post(2, 1, 4, "10", 303)
+	approve.Set("submission", "3")
+	run(1, "/tracks/1/review", approve, 303)
 	check("10", 4)
 	add(5, 1, true)
 	post(3, 1, 5, "9", 400)
+	post(4, 2, 2, "17", 303)
 	form.Set("submit_end", "2020-02-02T10:00")
 	run(1, "/races/1/edit", form, 303)
 	post(4, 2, 2, "17", 400)
+	reject := url.Values{"submission": {"4"}, "decision": {"reject"}, "reason": {"  "}}
+	run(1, "/tracks/1/review", reject, 400)
+	reject.Set("reason", "未拍到计时器")
+	run(1, "/tracks/1/review", reject, 303)
+	run(1, "/tracks/1/signup", url.Values{"team": {"三队"}, "name1": {"成员1"}, "student_id1": {"025-a1"}}, 400)
+	if html := run(4, "/tracks/1/submit", nil, 200); !strings.Contains(html, "已驳回") || !strings.Contains(html, "未拍到计时器") || !strings.Contains(html, "已提交 1 / 2 次") {
+		t.Fatal("participant needs the rejection reason and correct attempt count")
+	}
+	approve.Set("submission", "4")
+	run(1, "/tracks/1/review", approve, 400)
+	run(1, "/tracks/1/score", url.Values{"submission": {"4"}, "decision": {"restore"}}, 400)
 	consent.Set("submission", "3")
 	consent.Set("decision", "revoke")
 	run(2, "/tracks/1/submit", consent, 303)
