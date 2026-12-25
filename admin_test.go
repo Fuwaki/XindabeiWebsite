@@ -189,6 +189,9 @@ func TestReviewAssignments(t *testing.T) {
 	req(1, path, v, 303)
 	req(2, "/admin/reviews", nil, 403)
 	req(2, "/tracks/3/signup", nil, 400)
+	if html := req(1, "/admin/log?category=权限", nil, 200); !strings.Contains(html, "比赛1 · 电磁组 #2") || !strings.Contains(html, "比赛2 · 光电组 #3") || !strings.Contains(html, "审核比赛视频") {
+		t.Fatal("missing review reassignment history")
+	}
 }
 
 func TestAdminGrants(t *testing.T) {
