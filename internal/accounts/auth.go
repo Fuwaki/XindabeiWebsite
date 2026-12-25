@@ -152,10 +152,11 @@ func (h *Service) login(w http.ResponseWriter, r *http.Request) {
 }
 
 var (
-	studentPattern = regexp.MustCompile(`^[a-zA-Z0-9-]{4,32}$`)
-	qqPattern      = regexp.MustCompile(`^[1-9][0-9]{4,11}$`)
-	gradePattern   = regexp.MustCompile(`^[0-9]{2}$`)
-	phonePattern   = regexp.MustCompile(`^1[3-9][0-9]{9}$`)
+	studentPattern      = regexp.MustCompile(`^[a-zA-Z0-9-]{4,32}$`)
+	adminStudentPattern = regexp.MustCompile(`^[a-zA-Z0-9]{1,254}$`)
+	qqPattern           = regexp.MustCompile(`^[1-9][0-9]{4,11}$`)
+	gradePattern        = regexp.MustCompile(`^[0-9]{2}$`)
+	phonePattern        = regexp.MustCompile(`^1[3-9][0-9]{9}$`)
 )
 
 func validProfileText(s string, max int) bool {
@@ -174,8 +175,7 @@ func readProfile(r *http.Request, u *web.User) {
 	u.Phone = strings.TrimSpace(r.PostFormValue("phone"))
 }
 
-func editableProfileError(u *web.User) string {
-	required := u.Role != "root"
+func editableProfileError(u *web.User, required bool) string {
 	switch {
 	case (required || u.Name != "") && !validProfileText(u.Name, 40):
 		return "请填写真实姓名"
@@ -191,8 +191,30 @@ func editableProfileError(u *web.User) string {
 	return ""
 }
 
+// ReadAdminProfile accepts partial profiles, including on subsequent edits.
+// Existing public registrations can also have hyphenated student IDs.
+func ReadAdminProfile(r *http.Request, u *web.User) string {
+	readProfile(r, u)
+	id := strings.TrimSpace(r.PostFormValue("student_id"))
+	if !adminStudentPattern.MatchString(id) && !(u.ID != 0 && studentPattern.MatchString(id)) {
+		return "学号须为 1 至 254 位英文字母或数字"
+	}
+	u.StudentID = strings.ToLower(id)
+	if u.StudentID == "admin" {
+		return "该学号为系统保留账号"
+	}
+	if u.ID == 0 && !validPassword(r.PostFormValue("password")) {
+		return "密码至少 8 个字符，最多 72 字节"
+	}
+	u.Email = strings.ToLower(strings.TrimSpace(r.PostFormValue("email")))
+	if u.Email != "" && !validEmail(u.Email) {
+		return "请检查邮箱地址"
+	}
+	return editableProfileError(u, false)
+}
+
 func ProfileError(u web.User) string {
-	if msg := editableProfileError(&u); msg != "" {
+	if msg := editableProfileError(&u, u.Role != "root"); msg != "" {
 		return msg
 	}
 	if !studentPattern.MatchString(u.StudentID) {
@@ -337,7 +359,7 @@ func (h *Service) account(w http.ResponseWriter, r *http.Request) {
 		case "profile":
 			profile := *u
 			readProfile(r, &profile)
-			if msg := editableProfileError(&profile); msg != "" {
+			if msg := editableProfileError(&profile, profile.Role != "root"); msg != "" {
 				web.Fail(w, r, 400, msg)
 				return
 			}

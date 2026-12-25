@@ -145,7 +145,22 @@ function initModules(container){
   if(typeof c==='function')fns.push(c);
  }
  bindPasswordChecks(container);
+ bindAdminRole(container);
  return ()=>fns.forEach(fn=>fn());
+}
+
+function bindAdminRole(scope){
+ const fields=scope.querySelectorAll('[data-admin-only]');
+ if(!fields.length)return;
+ const role=scope.querySelector('select[name=role]');
+ const update=()=>{
+  for(const field of fields){
+   field.hidden=role.value!=='admin';
+   field.querySelector('select').disabled=field.hidden;
+  }
+ };
+ role.addEventListener('change',update);
+ update();
 }
 
 function bindPasswordChecks(scope=document){
@@ -530,6 +545,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  syncSmartBack(document);
  syncTelemetry();
  bindPasswordChecks(document);
+ bindAdminRole(document);
  setInterval(syncTelemetry,1000);
  const alertText=document.getElementById('feedback-text')?.textContent;
  if(alertText)feedback(alertText);
