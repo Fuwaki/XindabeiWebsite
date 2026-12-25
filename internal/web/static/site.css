@@ -232,6 +232,19 @@ main.wrap > :not(.poster-bleed):first-child { margin-top: 32px }
 .spread { justify-content: space-between }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 16px }
 
+.review-scope label { min-height: 44px; flex-wrap: nowrap; cursor: pointer }
+.review-scope input { flex: none }
+.review-scope label:has(:disabled) { color: var(--muted); cursor: default }
+.review-scope span { overflow-wrap: anywhere }
+.video-review { display: grid; gap: 24px; align-items: center }
+.video-review:has(video) { grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr) }
+.video-review video { display: block; width: 100%; aspect-ratio: 16/9; max-height: 60vh; background: #0d0d10 }
+.video-review strong { font-size: 1.4rem }
+.video-review button { min-height: 44px }
+@media (max-width: 760px) {
+  .video-review:has(video) { grid-template-columns: minmax(0, 1fr); gap: 16px }
+}
+
 /* Smooth editorial <details> unfolding */
 details::details-content {
   block-size: 0;

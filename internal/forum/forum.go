@@ -65,6 +65,10 @@ func Register(app *web.App, mux *http.ServeMux) {
 					b.Post, b.Comment, b.Upload, b.Like = can("post"), can("comment"), can("upload"), can("like")
 					b.Announce = b.Post && code == "docs" && (u.Role == "root" || u.Role == "admin")
 					b.Moderate, b.Pin, b.Manage = can("moderate"), can("pin"), can("manage")
+					if method == "GET" && a.Staff(u) && a.ParticipantView(r) && suffix != "/new" {
+						b.Moderate, b.Pin, b.Manage, b.Announce = false, false, false, false
+						b.Post = b.Post && a.ForumEnabled
+					}
 				} else if method == "POST" {
 					forumForbidden(w, r)
 					return

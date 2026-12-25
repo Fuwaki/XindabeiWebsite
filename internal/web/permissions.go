@@ -19,6 +19,7 @@ var Permissions = []Permission{
 	{"forum.words", "论坛", "管理敏感词", false},
 	{"race.read", "校赛", "查看比赛", true}, {"race.signup", "校赛", "报名", true}, {"race.submit", "校赛", "提交成绩和视频", true}, {"race.board", "校赛", "查看排行榜", true},
 	{"race.manage", "校赛", "管理比赛", false}, {"race.score", "校赛", "录入成绩", false}, {"race.entries", "校赛", "管理报名", false},
+	{"race.review", "校赛", "审核比赛视频", false}, {"race.delete", "校赛", "删除视频成绩并返还次数（需录分权限）", false},
 	{"video.settings", "系统", "视频设置", false}, {"system.mail", "系统", "配置邮箱", false}, {"system.users", "系统", "管理用户资料、停用账号及重置密码（限管理员）", false}, {"system.grant", "系统", "授权普通用户", false}, {"system.log", "系统", "查看操作日志", false},
 }
 
@@ -62,9 +63,17 @@ func (a *App) Staff(u *User) bool {
 	return false
 }
 
-// ParticipantView keeps classic sheets in their host layout.
+// ParticipantView selects a layout, never an identity or an authorization policy.
 func (a *App) ParticipantView(r *http.Request) bool {
-	return !a.Staff(Current(r)) && r.URL.Query().Get("classic") != "1" && r.Header.Get("X-Sheet") == ""
+	if r.URL.Query().Get("classic") == "1" || r.Header.Get("X-Sheet") != "" {
+		return false
+	}
+	u := Current(r)
+	if !a.Staff(u) {
+		return true
+	}
+	view, err := r.Cookie("sc_view")
+	return !u.Temporary && u.Can("race.read") && err == nil && view.Value == "player"
 }
 
 func Defaults() map[string]bool {

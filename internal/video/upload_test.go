@@ -136,7 +136,20 @@ func TestVideoLifecycle(t *testing.T) {
 	}
 	play(member, v.ID, 206)
 	play(spectator, v.ID, 404)
+	reviewer := &web.User{ID: 3, Grants: map[string]bool{"race.review": true}}
+	play(reviewer, v.ID, 404)
 	run("INSERT INTO race_submissions(team_id,video_id,score,user_id) VALUES (1,$1,1.2,1)", v.ID)
+	play(reviewer, v.ID, 404)
+	run(`INSERT INTO users(id,name,qq,grade,student_id,class,phone,password_hash) VALUES(3,'裁判','23456','25','23456','1班','13800000001','test');
+ INSERT INTO race_review_tracks(user_id,track_id,assigned) VALUES(3,1,true)`)
+	play(reviewer, v.ID, 206)
+	run(`INSERT INTO race_teams(track_id,name) VALUES(1,'另一队');
+ INSERT INTO race_members(track_id,team_id,user_id,position,answers) VALUES(1,2,3,1,'{}')`)
+	play(reviewer, v.ID, 404)
+	run("DELETE FROM race_teams WHERE id=2")
+	play(spectator, v.ID, 404)
+	run("UPDATE race_submissions SET review_status='approved',valid=true")
+	play(reviewer, v.ID, 404)
 	run("UPDATE race_teams SET current_submission=1")
 	run("UPDATE races SET public_videos=true")
 	play(spectator, v.ID, 404)

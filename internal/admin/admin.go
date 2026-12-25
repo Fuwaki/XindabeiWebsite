@@ -23,6 +23,11 @@ type permRow struct {
 	Setting string
 	Base    bool
 }
+type reviewTrack struct {
+	ID               int64
+	Title, Name      string
+	Assigned, Joined bool
+}
 type logEntry struct {
 	At                    time.Time
 	Actor, Action, Detail string
@@ -31,6 +36,7 @@ type adminPage struct {
 	Items                       []accountInfo
 	Target                      accountInfo
 	Perms                       []permRow
+	ReviewTracks                []reviewTrack
 	Logs                        []logEntry
 	Search                      string
 	Prev, Next                  int
@@ -243,6 +249,21 @@ func (a *handler) userSettings(w http.ResponseWriter, r *http.Request) {
 			v.Permission = p
 			d.Perms = append(d.Perms, v)
 		}
+		if r.Method == "GET" && root && !d.Defaults {
+			rows, err := tx.Query(ctx, `SELECT t.id,r.title,t.name,coalesce(v.assigned,false),m.user_id IS NOT NULL
+ FROM race_tracks t JOIN races r ON r.id=t.race_id
+ LEFT JOIN race_review_tracks v ON v.track_id=t.id AND v.user_id=$1
+ LEFT JOIN race_members m ON m.track_id=t.id AND m.user_id=$1
+ WHERE r.self_submit OR v.assigned OR EXISTS (SELECT FROM race_teams g JOIN race_submissions x ON x.team_id=g.id WHERE g.track_id=t.id)
+ ORDER BY r.id DESC,t.id`, x.ID)
+			if err == nil {
+				d.ReviewTracks, err = pgx.CollectRows(rows, pgx.RowToStructByPos[reviewTrack])
+			}
+			if err != nil {
+				adminFail(w, r)
+				return
+			}
+		}
 	}
 	if r.Method == "GET" {
 		tx.Rollback(ctx)
@@ -277,6 +298,35 @@ func (a *handler) userSettings(w http.ResponseWriter, r *http.Request) {
 				_, err = tx.Exec(ctx, "UPDATE permission_defaults SET allowed=$1 WHERE permission=$2", value == "true", p.Key)
 			} else {
 				_, err = tx.Exec(ctx, `INSERT INTO user_permissions VALUES($1,$2,$3) ON CONFLICT(user_id,permission) DO UPDATE SET allowed=excluded.allowed`, x.ID, p.Key, value == "true")
+			}
+		}
+		if err == nil && root && !d.Defaults {
+			var tracks []int64
+			if r.PostFormValue("race.review") == "true" {
+				for _, raw := range r.PostForm["review_track"] {
+					id, parseErr := strconv.ParseInt(raw, 10, 64)
+					if parseErr != nil || id < 1 {
+						web.Fail(w, r, 400, "审核组别无效")
+						return
+					}
+					tracks = append(tracks, id)
+				}
+				if len(tracks) == 0 {
+					web.Fail(w, r, 400, "请至少选择一个未参赛的审核组别")
+					return
+				}
+			}
+			_, err = tx.Exec(ctx, `UPDATE race_review_tracks SET assigned=false WHERE user_id=$1 AND assigned`, x.ID)
+			if err == nil && len(tracks) != 0 {
+				cmd, e := tx.Exec(ctx, `INSERT INTO race_review_tracks(user_id,track_id,assigned)
+ SELECT $1,t.id,true FROM race_tracks t WHERE t.id=ANY($2::bigint[])
+ AND NOT EXISTS (SELECT FROM race_members WHERE user_id=$1 AND track_id=t.id)
+ ON CONFLICT (user_id,track_id) DO UPDATE SET assigned=true`, x.ID, tracks)
+				if e == nil && cmd.RowsAffected() != int64(len(tracks)) {
+					web.Fail(w, r, 400, "组别不存在、重复或该账号已参赛，请重新选择")
+					return
+				}
+				err = e
 			}
 		}
 	case action == "profile" && d.CanEdit:

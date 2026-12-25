@@ -1,5 +1,9 @@
 {{define "admin"}}{{template "head" .}}
-<h1>管理后台</h1>
+<div class="spread"><h1>管理后台</h1>
+{{if can .User "race.read"}}<form class="row" method="post" action="/account">{{template "csrf" .}}
+  <input type="hidden" name="action" value="view">
+  <small>使用本人账号，报名和提交真实生效</small><button name="view" value="player">切换到选手视角</button>
+</form>{{end}}</div>
 <div class="grid">
 {{if or (can .User "system.users") (can .User "system.grant") (can .User "system.mail") (can .User "video.settings") (can .User "system.log")}}
 <section class="stack panel"><h2>系统</h2>
@@ -20,6 +24,7 @@
 {{if $admin}}<details class="posting"><summary>普通用户内容发布功能</summary>
 <p class="small">{{if forumEnabled}}已开启。设为 <code>FORUM_ENABLED=false</code> 可关闭技术交流和普通用户发布。{{else}}已关闭。技术交流已隐藏，教程资料仅限管理员发布。要开放发帖、评论、点赞，请在 <code>/etc/smartcar/config.env</code> 中设置 <code>FORUM_ENABLED=true</code>。{{end}} 修改后运行 <code>sudo systemctl restart smartcar</code>。</p></details>{{end}}</section>
 <section class="stack panel"><h2>校赛</h2>
+{{if can .User "race.review"}}<a href="/admin/reviews">比赛视频审核</a>{{end}}
 <a href="/races">比赛列表</a>{{if can .User "race.manage"}}<a href="/races/new">创建比赛</a>{{end}}</section>
 </div>{{template "foot" .}}{{end}}
 {{define "admin_nav"}}<div class="spread"><h1>{{.Title}}</h1><a href="/admin">管理后台</a></div>{{end}}
@@ -78,6 +83,7 @@
 {{if not .Data.Defaults}}
 {{if eq .User.Role "root"}}<label>系统角色<select name="role"><option value="user">普通用户</option><option value="admin" {{if eq $x.Role "admin"}}selected{{end}}>管理员</option></select></label>
 <small>管理员需单独授权。{{if forumEnabled}}授予版块审核权限即可担任版主。{{else}}保存管理员角色后可配置资料与公告权限。{{end}}</small>{{end}}
+{{if eq .User.Role "root"}}<small>只负责审核视频时，保留普通用户角色，允许「校赛 → 审核比赛视频」并勾选组别即可，无需授予录分或管理报名权限。</small>{{end}}
 <h2>单独授权</h2>{{end}}
 {{$group:=""}}{{range .Data.Perms}}
 {{if ne $group .Group}}{{if $group}}</div>{{end}}<h3>{{.Group}}</h3><div class="grid">{{$group = .Group}}{{end}}
@@ -86,6 +92,16 @@
 <option value="true" {{if or (and $.Data.Defaults .Base) (eq .Setting "true")}}selected{{end}}>允许</option>
 <option value="false" {{if or (and $.Data.Defaults (not .Base)) (eq .Setting "false")}}selected{{end}}>禁止</option>
 </select></label>{{end}}</div>
+{{if and (eq .User.Role "root") (not .Data.Defaults)}}
+<section class="review-scope stack" aria-labelledby="scope-title">
+  <h3 id="scope-title">视频审核组别</h3>
+  <small>仅在「审核比赛视频」为允许时生效。参赛组自动排除。改为禁止或跟随默认会撤销全部组别。</small>
+  <div class="grid">{{range .Data.ReviewTracks}}
+    <label class="row"><input type="checkbox" name="review_track" value="{{.ID}}" {{if .Joined}}disabled{{else if .Assigned}}checked{{end}}>
+      <span>{{.Title}} · {{.Name}}{{if .Joined}}（已参赛）{{end}}</span></label>
+  {{else}}<small>暂无可分配的组别，请先在比赛设置中开启视频提交。</small>{{end}}</div>
+</section>
+{{end}}
 <div><button class="primary" {{if .Data.Defaults}}data-confirm="更改将影响所有跟随默认设置的用户，确认保存？"{{end}}>保存权限</button></div>
 </form>
 {{else}}<div class="notice">你无法修改该账号的权限。</div>{{end}}

@@ -7,6 +7,7 @@
       <div class="actions poster-actions">
         {{if forumEnabled}}<a class="poster-ghost" href="/tech">技术交流</a>{{end}}
         {{if or (not .User) (can .User "docs.read")}}<a class="poster-ghost" href="/docs">教程资料</a>{{end}}
+        {{if can .User "race.review"}}<a class="poster-ghost" href="/admin/reviews">比赛视频审核</a>{{end}}
         {{if can .User "race.manage"}}<a class="poster-solid" href="/races/new" data-sheet>＋ 创建比赛</a>{{end}}
       </div>
     </div>
@@ -89,7 +90,7 @@
             <span class="pt-count-unit">队</span>
           </div>
           <div class="actions pt-actions">
-            {{if $joined}}<span class="tag">已报名</span>{{else if and $hero.Open (or (not $.User) (can $.User "race.signup"))}}<a class="btn primary" href="/tracks/{{.ID}}/signup" data-sheet data-tab-label="立即报名">立即报名 →</a>{{end}}
+            {{if $joined}}<span class="tag">已报名</span>{{else if .Reviewed}}<span class="tag">已审核 · 不可参赛</span>{{else if and $hero.Open (or (not $.User) (can $.User "race.signup"))}}<a class="btn primary" href="/tracks/{{.ID}}/signup" data-sheet data-tab-label="立即报名">立即报名 →</a>{{end}}
             {{if and $joined $hero.SelfSubmit (can $.User "race.submit")}}<a class="btn primary" href="/tracks/{{.ID}}/submit" data-sheet data-tab-label="成绩提交">成绩提交 →</a>{{end}}
             {{if and $hero.Board (or (not $.User) (can $.User "race.board"))}}<a class="btn race-highlight" href="/tracks/{{.ID}}/board" data-sheet data-tab-label="实时排行榜">实时排行榜</a>{{end}}
             {{if can $.User "race.entries"}}<a class="track-admin-link" href="/tracks/{{.ID}}/entries" data-sheet data-tab-label="报名表">报名表</a>{{end}}
@@ -134,7 +135,7 @@
         <div class="pt-right">
           <div class="pt-count"><span class="pt-count-val mono-num">{{.Count}}</span><span class="pt-count-unit">队</span></div>
           <div class="actions pt-actions">
-            {{if $joined}}<span class="tag">已报名</span>{{else if and $e.Open (or (not $.User) (can $.User "race.signup"))}}<a class="btn primary" href="/tracks/{{.ID}}/signup" data-sheet data-tab-label="立即报名">立即报名 →</a>{{end}}
+            {{if $joined}}<span class="tag">已报名</span>{{else if .Reviewed}}<span class="tag">已审核 · 不可参赛</span>{{else if and $e.Open (or (not $.User) (can $.User "race.signup"))}}<a class="btn primary" href="/tracks/{{.ID}}/signup" data-sheet data-tab-label="立即报名">立即报名 →</a>{{end}}
             {{if and $joined $e.SelfSubmit (can $.User "race.submit")}}<a class="btn primary" href="/tracks/{{.ID}}/submit" data-sheet data-tab-label="成绩提交">成绩提交 →</a>{{end}}
             {{if and $e.Board (or (not $.User) (can $.User "race.board"))}}<a class="btn race-highlight" href="/tracks/{{.ID}}/board" data-sheet data-tab-label="实时排行榜">实时排行榜</a>{{end}}
             {{if can $.User "race.entries"}}<a class="track-admin-link" href="/tracks/{{.ID}}/entries" data-sheet data-tab-label="报名表">报名表</a>{{end}}

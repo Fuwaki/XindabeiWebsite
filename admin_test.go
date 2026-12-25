@@ -137,6 +137,60 @@ func TestAdminPasswordReset(t *testing.T) {
 	requestAs(t, a, h, 3, "/account", nil, 303)
 }
 
+func TestReviewAssignments(t *testing.T) {
+	a := testkit.New(t)
+	seedUsers(t, a, 4)
+	h := routes(a)
+	req := func(id int, path string, v url.Values, status int) string {
+		t.Helper()
+		return requestAs(t, a, h, id, path, v, status)
+	}
+	if _, err := a.DB.Exec(t.Context(), `INSERT INTO races(title,details,reg_start,reg_end,minimum,maximum,fields,board,self_submit,submit_start,submit_end)
+ SELECT '比赛'||i,'',now()-interval '1 hour',now()+interval '1 day',1,2,'{}',true,true,now(),now()+interval '1 day' FROM generate_series(1,2) i;
+ INSERT INTO race_tracks(race_id,name,unit,ascending) VALUES(1,'光电组','秒',true),(1,'电磁组','秒',true),(2,'光电组','秒',true);
+ INSERT INTO race_teams(track_id,name) VALUES(1,'甲队'),(2,'乙队'),(3,'丙队');
+ INSERT INTO race_members(track_id,team_id,user_id,position,answers) VALUES(1,1,2,1,'{}');
+ INSERT INTO race_videos(id,team_id,complete,total,received,fingerprint) SELECT 'video'||id,id,true,100,100,repeat('a',64) FROM race_teams;
+ INSERT INTO race_submissions(team_id,video_id,score,user_id) SELECT id,'video'||id,10,3 FROM race_teams;
+ INSERT INTO user_permissions VALUES(4,'system.grant',true)`); err != nil {
+		t.Fatal(err)
+	}
+	const path = "/admin/users/2"
+	v := url.Values{"action": {"permissions"}, "role": {"user"}}
+	for _, p := range web.Permissions {
+		if a.PermissionActive(p.Key, "user") {
+			v.Set(p.Key, "inherit")
+		}
+	}
+	v.Set("race.review", "true")
+	v.Set("review_track", "2")
+	req(4, path, v, 303) // Delegated grant operators can set only ordinary defaults.
+	req(2, "/admin/reviews", nil, 403)
+	req(2, "/account", url.Values{"action": {"view"}, "view": {"player"}}, 403)
+	v.Del("review_track")
+	req(1, path, v, 400)
+	v.Set("review_track", "1")
+	req(1, path, v, 400)
+	req(2, "/admin/reviews", nil, 403)
+	v.Set("review_track", "2")
+	req(1, path, v, 303)
+	if html := req(2, "/admin/reviews", nil, 200); !strings.Contains(html, "乙队") || strings.Contains(html, "甲队") || strings.Contains(html, "丙队") {
+		t.Fatal("queue did not respect the assigned group")
+	}
+	decision := url.Values{"decision": {"reject"}, "reason": {"无法辨认"}, "submission": {"2"}}
+	v.Set("review_track", "3")
+	req(1, path, v, 303)
+	req(2, "/tracks/2/review", decision, 400)
+	decision.Set("submission", "3")
+	req(2, "/tracks/3/review", decision, 303)
+	req(2, "/tracks/3/signup", nil, 400)
+	req(2, "/tracks/2/signup", nil, 200)
+	v.Set("race.review", "false")
+	req(1, path, v, 303)
+	req(2, "/admin/reviews", nil, 403)
+	req(2, "/tracks/3/signup", nil, 400)
+}
+
 func TestAdminGrants(t *testing.T) {
 	a := testkit.New(t)
 	a.ForumEnabled = true

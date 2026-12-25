@@ -3,17 +3,17 @@
 <div class="spread"><h2>{{if .Data.Scoring}}成绩录入 · {{.Data.Track.Unit}}{{else}}报名表{{end}} · {{len .Data.Entries}} 队</h2>
 {{if and .Data.Race.Board (can .User "race.board")}}<a class="btn race-highlight" href="/tracks/{{.Data.Track.ID}}/board">实时排行榜</a>{{end}}</div>
 {{if .Data.Scoring}}
-{{if .Data.History}}<h3>视频提交记录</h3>
+{{if .Data.History}}<div class="spread"><h3>视频提交记录</h3>{{if can .User "race.review"}}<a href="/admin/reviews">比赛视频审核</a>{{end}}</div>
 {{range .Data.History}}
 <form method="post" class="spread race-line">
 {{template "csrf" $}}<input type="hidden" name="submission" value="{{.ID}}">
 <div><strong>{{.Team}} · {{.Score}} {{$.Data.Track.Unit}}</strong>
-{{if .Current}}<span class="badge">当前成绩</span>{{else if not .Valid}}<span class="muted">已作废</span>{{end}}
+{{template "attempt_status" .}}
 {{if .Raw}}<div class="small">{{.Summary}}</div>{{end}}<div class="muted small">{{.Name}} · {{timefmt .At}}</div></div>
 <div class="row"><a href="/videos/{{.Video}}" target="_blank" rel="noopener">查看视频</a>
 <small>{{if .Consent}}已授权公开{{else}}未授权公开{{end}}</small>
-{{if .Valid}}<button class="danger" name="decision" value="void" data-confirm="作废本次成绩并按有效记录重新排名？">作废</button>{{else}}<button name="decision" value="restore">恢复</button>{{end}}
-<button class="danger" name="decision" value="delete" data-confirm="确认永久删除“{{.Team}}”于 {{timefmt .At}} 提交的成绩（{{.Score}} {{$.Data.Track.Unit}}）和视频？将返还该队 1 次提交机会并重新排名。此操作不可撤销。">删除并返还次数</button></div>
+{{if eq .Review "approved"}}{{if .Valid}}<button class="danger" name="decision" value="void" data-confirm="作废本次成绩并按有效记录重新排名？">作废</button>{{else}}<button name="decision" value="restore">恢复</button>{{end}}{{end}}
+{{if can $.User "race.delete"}}<button class="danger" name="decision" value="delete" data-confirm="确认永久删除“{{.Team}}”于 {{timefmt .At}} 提交的成绩（{{.Score}} {{$.Data.Track.Unit}}）和视频？将返还该队 1 次提交机会并重新排名。此操作不可撤销。">删除并返还次数</button>{{end}}</div>
 </form>
 {{end}}
 <div class="pagination">{{if .Data.Prev}}<a href="?p={{.Data.Prev}}">上一页</a>{{end}}{{if .Data.Next}}<a href="?p={{.Data.Next}}">下一页</a>{{end}}</div>

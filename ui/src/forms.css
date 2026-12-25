@@ -53,6 +53,21 @@
   display: none;
 }
 
+.fm-desk .review-progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+  border-block: 1px solid var(--rule);
+  margin-bottom: 16px;
+  padding-block: 5px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.fm-desk .refresh-reviews { min-height: 44px; text-decoration: underline; text-underline-offset: 4px }
+.fm-desk .badge { color: var(--red); font-weight: 850 }
+
 .fm-desk .fm-form {
   display: flex;
   flex-direction: column;

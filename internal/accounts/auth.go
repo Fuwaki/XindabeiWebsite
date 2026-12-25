@@ -293,6 +293,27 @@ func (h *Service) account(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/login", 303)
 		return
 	}
+	if r.Method == "POST" && r.PostFormValue("action") == "view" {
+		if u.Temporary || !h.Staff(u) {
+			web.Fail(w, r, 403, "没有切换管理视角的权限")
+			return
+		}
+		switch r.PostFormValue("view") {
+		case "player":
+			if !u.Can("race.read") {
+				web.Fail(w, r, 403, "没有查看比赛的权限")
+				return
+			}
+			h.SetPlayerView(w, true)
+			http.Redirect(w, r, "/races", 303)
+		case "classic":
+			h.SetPlayerView(w, false)
+			http.Redirect(w, r, "/admin", 303)
+		default:
+			web.Fail(w, r, 400, "请选择有效视角")
+		}
+		return
+	}
 	var d struct {
 		Verified, CanVerify                  bool
 		Message, PasswordError, PendingEmail string

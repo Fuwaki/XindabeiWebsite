@@ -63,15 +63,17 @@ type attempt struct {
 	Raw                       string
 	Driver, Parking, Obstacle bool
 	Loops, Crossings          int
+	Review, Reason            string
 }
 
 func (x attempt) Summary() string {
 	return (adjustment{x.Raw, x.Driver, x.Parking, x.Obstacle, x.Loops, x.Crossings}).Summary()
 }
 
-const attemptsSQL = `SELECT x.id,g.id,g.name,u.name,trim_scale(x.score)::text,x.video_id,x.submitted_at,x.valid,coalesce(x.id=g.current_submission,false),x.consent,
- coalesce(trim_scale(x.raw_seconds)::text,''),x.own_driver,x.parking_fault,x.obstacle_removed,x.missed_loops,x.wrong_crossings
- FROM race_submissions x JOIN race_teams g ON g.id=x.team_id JOIN users u ON u.id=x.user_id `
+const attemptFields = `SELECT x.id,g.id,g.name,u.name,trim_scale(x.score)::text,x.video_id,x.submitted_at,x.valid,coalesce(x.id=g.current_submission,false),x.consent,
+ coalesce(trim_scale(x.raw_seconds)::text,''),x.own_driver,x.parking_fault,x.obstacle_removed,x.missed_loops,x.wrong_crossings,x.review_status,x.rejection_reason`
+const attemptTables = ` FROM race_submissions x JOIN race_teams g ON g.id=x.team_id JOIN users u ON u.id=x.user_id `
+const attemptsSQL = attemptFields + attemptTables
 
 type submitData struct {
 	submissionSummary
@@ -195,9 +197,11 @@ func (s *raceApp) submit(r *http.Request, tx *raceTx, e race, t raceTrack) (int6
 	if err != nil {
 		return 0, err
 	}
-	return team, refreshScore(ctx, tx, team)
+	tx.skipBoard = true
+	return team, nil
 }
 
+// Only approved, non-voided submissions can be valid. Use submission order, not review order.
 // Xinda uses the fastest valid attempt (latest on ties). Other races use the latest. Manually setting
 // (or clearing) a score supersedes earlier submissions without deleting them.
 func refreshScore(ctx context.Context, tx pgx.Tx, team int64) error {
@@ -219,7 +223,7 @@ func (s *raceApp) moderateSubmission(r *http.Request, tx *raceTx, t raceTrack) (
 		// from submissions, so removing one row also refunds a voided attempt.
 		err := tx.QueryRow(ctx, `WITH target AS (
  SELECT g.id FROM race_teams g JOIN race_submissions x ON x.team_id=g.id
- WHERE g.track_id=$1 AND x.id=$2 AND has_permission($3,'race.score') FOR UPDATE OF g
+ WHERE g.track_id=$1 AND x.id=$2 AND has_permission($3,'race.score') AND has_permission($3,'race.delete') FOR UPDATE OF g
 ), removed AS (
  DELETE FROM race_submissions x USING target WHERE x.team_id=target.id AND x.id=$2
  RETURNING x.team_id,x.video_id
@@ -236,7 +240,10 @@ DELETE FROM race_videos v USING removed WHERE v.id=removed.video_id AND v.team_i
 	}
 	var team int64
 	err := tx.QueryRow(r.Context(), `UPDATE race_submissions x SET valid=$1 FROM race_teams g
- WHERE x.team_id=g.id AND g.track_id=$2 AND x.id=$3 RETURNING g.id`, decision == "restore", t.ID, raceID(r.PostFormValue("submission"))).Scan(&team)
+ WHERE x.team_id=g.id AND g.track_id=$2 AND x.id=$3 AND x.review_status='approved' RETURNING g.id`, decision == "restore", t.ID, raceID(r.PostFormValue("submission"))).Scan(&team)
+	if err == pgx.ErrNoRows {
+		return 0, raceProblem("只能作废或恢复已通过审核的成绩")
+	}
 	if err != nil {
 		return 0, err
 	}
