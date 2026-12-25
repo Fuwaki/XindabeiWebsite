@@ -5,9 +5,11 @@ for(const box of root.querySelectorAll('[data-video]')){
  box.dataset.videoInit='1';
  const form=box.closest('form'),submit=form.querySelector('[type=submit]');
  const base='/videos/'+box.dataset.video;
- const seconds=Number(box.dataset.seconds),kbps=Math.min(2000,Number(box.dataset.kbps));
+ const seconds=Number(box.dataset.seconds),outputKbps=Number(box.dataset.kbps);
+ const kbps=Math.min(2000,outputKbps);
  const MiB=1024*1024;
- const size=bytes=>(bytes/1_000_000).toFixed(2)+' MB';
+ const maxUpload=50*MiB;
+ const size=bytes=>(bytes/MiB).toFixed(2)+' MiB';
  const add=(tag,text)=>{
   const el=document.createElement(tag);
   if(text)el.textContent=text;
@@ -15,8 +17,8 @@ for(const box of root.querySelectorAll('[data-video]')){
   return el;
  };
  box.classList.add('stack');
- add('small',`上传的比赛视频必须是 MP4 或 MOV 格式，建议使用 H.264 格式，原视频最大 500 MB，视频时长最大 ${seconds} 秒。`);
- add('small','上传视频后会先在本地进行压缩，请在上传完成之前保持页面打开。');
+ add('small',`请选择 MP4 或 MOV 视频，建议使用 H.264。原片最大 500 MiB，上传文件最大 ${maxUpload/MiB} MiB，时长最多 ${seconds} 秒。`);
+ add('small','选片后先在本机检查，符合要求的视频直接上传，其余视频先压缩。请保持页面打开。');
  const input=add('input');
  input.type='file';
  input.accept='video/mp4,video/quicktime,.mp4,.mov';
@@ -26,7 +28,7 @@ for(const box of root.querySelectorAll('[data-video]')){
  hidden.name='video';
  const progress=add('progress');
  progress.hidden=true;
- const note=add('span','网络中断后点击重试，可继续上传已压缩的视频。');
+ const note=add('span','网络中断后点击重试，可继续上传视频。');
  note.className='small';
  note.setAttribute('role','status');
  const link=add('a','预览已上传视频');
@@ -68,7 +70,7 @@ for(const box of root.querySelectorAll('[data-video]')){
   }
  }
  class VideoError extends Error {}
- // Inspect the encoded MP4, not the source. Stop at the first visible frame;
+ // Inspect the actual upload. Stop at the first visible frame;
  // a black intro alone must not cause a retry or rejection.
  async function hasPicture(video,VideoSampleSink){
   const ctx=new OffscreenCanvas(64,36).getContext('2d',{willReadFrequently:true});
@@ -89,7 +91,7 @@ for(const box of root.querySelectorAll('[data-video]')){
  const nativeVideo=globalThis.VideoEncoder&&globalThis.VideoDecoder&&globalThis.VideoFrame&&globalThis.OffscreenCanvas;
  const cores=navigator.hardwareConcurrency||1;
  const multi=globalThis.crossOriginIsolated&&globalThis.Worker&&globalThis.WebAssembly&&globalThis.SharedArrayBuffer&&cores>=2;
- async function wasmEncode(options){
+ async function wasmProcess(options){
   if(!multi)throw new VideoError(unsupported);
   const threads=Math.min(4,Math.max(2,Math.floor(cores/2)));
   note.textContent=`正在从 jsDelivr 加载 FFmpeg WASM（${threads} 线程，首次约 33 MB），原片仅在本机处理…`;
@@ -108,33 +110,35 @@ for(const box of root.querySelectorAll('[data-video]')){
      clearTimeout(timer);
      if(data.unavailable)return reject(new VideoError(unsupported));
      if(data.error)return reject(new VideoError(data.error));
-     if(data.black)return reject(new VideoError(blackMessage));
+     if(data.black)return reject(new VideoError(options.direct?'视频全黑，未上传。请检查原片。':blackMessage));
+     if(data.direct)return resolve();
      if(data.buffer)return resolve(data.buffer);
      timer=setTimeout(fail,180000);
      if(data.checking){
-      note.textContent='正在检查压缩后的视频画面…';
+      note.textContent='正在检查视频画面…';
      }else{
       progress.hidden=false;
       progress.value=data.percent;
       note.textContent=`正在本机使用 FFmpeg WASM（${threads} 线程）压缩 ${data.percent}% · 请勿关闭页面`;
      }
     };
-    worker.postMessage({...options,threads});
+    worker.postMessage({...options,threads,maxUpload});
    });
   }finally{
    clearTimeout(timer);
    worker.terminate();
   }
  }
- async function compress(file){
+ async function prepare(file){
   if(!file.size||file.size>500*MiB)throw new VideoError('请选择不超过 500 MiB 的视频');
-  note.textContent='正在本机检查视频，不会上传原片…';
+  note.textContent='正在本机检查视频…';
   const {Input,BlobSource,BufferSource,MP4,QTFF,Output,Mp4OutputFormat,BufferTarget,
    Conversion,Quality,VideoSampleSink,getFirstEncodableAudioCodec}=await import(box.dataset.codecs);
   const source=new Input({formats:[MP4,QTFF],source:new BlobSource(file)});
   try{
    const track=await source.getPrimaryVideoTrack();
-   if(!track||!['avc','hevc'].includes(await track.getCodec()))
+   const codec=await track?.getCodec();
+   if(!['avc','hevc'].includes(codec))
     throw new VideoError('无法解码此视频，请使用 H.264 或 H.265 编码的 MP4 或 MOV 视频');
    const duration=await track.computeDuration()-await track.getFirstTimestamp();
    if(!(duration>0&&duration<=seconds))throw new VideoError(`视频时长须大于零且不超过 ${seconds} 秒`);
@@ -143,13 +147,22 @@ for(const box of root.querySelectorAll('[data-video]')){
    const even=n=>Math.max(2,2*Math.floor(n*scale/2));
    const width=even(w),height=even(h);
    const audioTrack=await source.getPrimaryAudioTrack();
+   // Allow 50% encoder overshoot plus container overhead, never above the upload cap.
+   const limit=Math.min(maxUpload,Math.floor(duration*375000)+65536);
+   function tooLarge(bytes,partial=false){
+    return new VideoError(`压缩结果过大：视频时长 ${duration.toFixed(2)} 秒，压缩后${partial?'已达':''} ${size(bytes)}，允许的最大大小 ${size(limit)}。请降低分辨率或缩短视频后重试。`);
+   }
+   const direct=codec==='avc'&&file.size<=limit&&file.size*8<=duration*outputKbps*1000&&
+    w===width&&h===height&&await source.getFormat()===MP4&&
+    (!audioTrack||['aac','opus'].includes(await audioTrack.getCodec()))&&
+    (await source.getTracks()).length===(audioTrack?2:1)&&
+    await source.computeDuration()<=seconds&&(await track.computePacketStats()).averagePacketRate<=25.001;
    // Reserve headroom for audio, MP4 headers and variable-rate encoder overshoot.
-   const bitrate=Math.floor(Math.min(kbps*1000,Math.max(300000,file.size*8/duration))*0.82)-(audioTrack?64000:0);
+   const bitrate=Math.floor(Math.min(kbps*1000,maxUpload*8/duration,Math.max(300000,file.size*8/duration))*0.82)-(audioTrack?64000:0);
    progress.max=100;
    progress.setAttribute('aria-label','本机压缩进度');
    async function validate(buffer,checkFrames){
-    if(buffer.byteLength>=80*MiB||buffer.byteLength>duration*250000+65536)
-     throw new VideoError('压缩结果过大，请降低拍摄码率或缩短视频后重试');
+    if(buffer.byteLength>limit)throw tooLarge(buffer.byteLength);
     const result=new Input({formats:[MP4],source:new BufferSource(buffer)});
     try{
      const video=await result.getPrimaryVideoTrack();
@@ -171,7 +184,7 @@ for(const box of root.querySelectorAll('[data-video]')){
     for(const software of [false,true]){
      const target=new BufferTarget();
      target.on('write',({end})=>{
-      if(end>80*MiB)throw new VideoError('压缩后超过 80 MiB，请降低拍摄码率或缩短视频');
+      if(end>maxUpload)throw tooLarge(end,true);
      });
      const output=new Output({format:new Mp4OutputFormat({fastStart:false}),target});
      const conversion=await Conversion.init({
@@ -197,20 +210,30 @@ for(const box of root.querySelectorAll('[data-video]')){
     }
     throw new VideoError(blackMessage);
    }
-   let buffer;
-   try{buffer=await nativeEncode()}
-   catch(err){
-    // Some devices advertise WebCodecs but fail when configuring the real stream.
-    if(err instanceof VideoError)throw err;
-   }
-   if(!buffer){
-    buffer=await wasmEncode({file,width,height,bitrate,seconds,video:track.number-1,audio:audioTrack?audioTrack.number-1:null});
-    await validate(buffer,false);
+   let buffer,summary;
+   if(direct){
+    note.textContent='正在检查视频画面…';
+    if(nativeVideo&&await track.canDecode()){
+     if(!await hasPicture(track,VideoSampleSink))throw new VideoError('视频全黑，未上传。请检查原片。');
+    }else await wasmProcess({file,direct:true});
+    buffer=await file.arrayBuffer();
+    summary=`，直接上传 ${size(file.size)}`;
+   }else{
+    try{buffer=await nativeEncode()}
+    catch(err){
+     // Some devices advertise WebCodecs but fail when configuring the real stream.
+     if(err instanceof VideoError)throw err;
+    }
+    if(!buffer){
+     buffer=await wasmProcess({file,width,height,bitrate,seconds,video:track.number-1,audio:audioTrack?audioTrack.number-1:null});
+     await validate(buffer,false);
+    }
+    summary=`，源视频大小 ${size(file.size)}，压缩后 ${size(buffer.byteLength)}`;
    }
    // Never resume with bytes from a different encode of the same source.
    const hash=await crypto.subtle.digest('SHA-256',buffer);
    const fingerprint=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
-   return {buffer,fingerprint,summary:`，源视频大小 ${size(file.size)}，压缩后 ${size(buffer.byteLength)}`};
+   return {buffer,fingerprint,summary};
   }finally{source.dispose()}
  }
  async function upload({buffer,fingerprint,summary}){
@@ -251,10 +274,10 @@ for(const box of root.querySelectorAll('[data-video]')){
   const file=input.files[0];
   input.value='';
   if(!file||hidden.value&&!confirm('更换视频会删除本队尚未提交的上一个视频，继续吗？'))return;
-  let compressed;
+  let prepared;
   run(async()=>{
-   if(!compressed){
-    try{compressed=await compress(file)}
+   if(!prepared){
+    try{prepared=await prepare(file)}
     catch(err){
      if(err instanceof VideoError)throw err;
      throw new VideoError('本机压缩失败，未上传原片。请检查文件和设备，或改用 H.264 MP4 后重试。');
@@ -262,7 +285,7 @@ for(const box of root.querySelectorAll('[data-video]')){
     hidden.value='';
     link.hidden=true;
    }
-   await upload(compressed);
+   await upload(prepared);
   });
  });
  if(box.dataset.ready)ready(box.dataset.ready);

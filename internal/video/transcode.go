@@ -106,8 +106,15 @@ func encode(parent context.Context, v settings, src, dst string) error {
 		return tooLong
 	}
 	stat, err := os.Stat(dst)
-	if err != nil || stat.Size() >= maxOutput || actual+0.5 < duration || float64(stat.Size()*8) > actual*float64(v.Kbps*1000) {
-		return errors.New("压缩结果不完整或码率超限，请使用较低分辨率重试")
+	if err != nil {
+		return errors.New("无法读取压缩结果，请重新上传")
+	}
+	limit := min(int64(maxOutput-1), int64(actual*float64(v.Kbps)*125))
+	if stat.Size() > limit {
+		return fmt.Errorf("压缩结果过大：视频时长 %.2f 秒，压缩后 %.3f MiB，允许的最大大小 %.3f MiB。请降低分辨率后重试。", actual, float64(stat.Size())/(1<<20), float64(limit)/(1<<20))
+	}
+	if actual+0.5 < duration {
+		return errors.New("压缩结果不完整，请使用较低分辨率重试")
 	}
 	return checkPicture(ctx, dst)
 }

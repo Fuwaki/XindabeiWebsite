@@ -396,6 +396,14 @@ const fs=require('node:fs');
    if(process.env.TEST_SCREENSHOTS)await page.screenshot({path:'.local/black-video.png',fullPage:true});
    assert.equal(starts.length,0);
    assert.ok(await page.locator('main button[type=submit]').isDisabled());
+   // A sparse tail exercises the selection limit without encoding a long clip.
+   const padded=process.argv[2]+'.large.mp4';
+   fs.copyFileSync(process.argv[2],padded);
+   fs.truncateSync(padded,500*1024*1024+1);
+   await pick.setInputFiles(padded);
+   await page.waitForSelector('[data-video] [role=status]:not([aria-busy])');
+   assert.match(await note.innerText(),/不超过 500 MiB/);
+   fs.truncateSync(padded,500*1024*1024);
    // Drop the second slice. Retry must send exactly the missing suffix.
    await page.route('**/videos/1/chunk',async route=>{
     const req=route.request();
@@ -406,7 +414,7 @@ const fs=require('node:fs');
     parts.push({offset:Number(req.headers()['upload-offset']),bytes:req.postDataBuffer()});
     await route.continue();
    });
-   await pick.setInputFiles(process.argv[2]);
+   await pick.setInputFiles(padded);
    await page.waitForSelector('[data-video] [role=status]:not([aria-busy])',{timeout:20000});
    assert.ok(interrupted,await note.innerText());
    await page.getByRole('button',{name:'重试'}).click();
@@ -431,6 +439,19 @@ const fs=require('node:fs');
    assert.ok(streams.some(s=>s.codec_type==='audio'));
    console.log(`Browser compressed ${original} -> ${offset} bytes, ${video.width}x${video.height}, ${video.duration}s, ${video.avg_frame_rate} fps; resumed at ${parts[1].offset}`);
    if(process.env.TEST_SCREENSHOTS)await page.screenshot({path:'.local/compressed.png',fullPage:true});
+   // Above the old 2 Mbps cutoff but within upload headroom: preserve every byte.
+   const direct=process.argv[2]+'.direct.mp4';
+   require('node:child_process').execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=640x360:rate=25:duration=2',
+    '-threads','1','-c:v','libx264','-b:v','2600k','-minrate','2600k','-maxrate','2600k','-bufsize','520k','-x264-params','nal-hrd=cbr',direct]);
+   const bytes=fs.readFileSync(direct);
+   assert.ok(bytes.length>565536&&bytes.length<=815536);
+   parts.length=0;
+   page.once('dialog',dialog=>dialog.accept());
+   await pick.setInputFiles(direct);
+   await page.waitForSelector('[data-video] [role=status]:not([aria-busy])',{timeout:15000});
+   assert.match(await note.innerText(),/视频已就绪，直接上传/);
+   assert.ok(Buffer.concat(parts.map(part=>part.bytes)).equals(bytes));
+   if(process.env.TEST_SCREENSHOTS)await page.screenshot({path:'.local/direct-upload.png',fullPage:true});
    await submit();
    await page.locator('main strong').filter({hasText:/^17\.321 秒$/}).waitFor();
    const link=board.locator('#race-board a');

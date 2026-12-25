@@ -33,6 +33,24 @@ func TestVideoCompression(t *testing.T) {
 	t.Log("compressed bytes", s.Size())
 }
 
+func TestShortVideoSizeError(t *testing.T) {
+	for _, tool := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip(tool + " missing")
+		}
+	}
+	dir := t.TempDir()
+	src := filepath.Join(dir, "short.mp4")
+	cmd := mediaCommand(t.Context(), "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25:duration=0.04", "-threads", "1", "-c:v", "libx264", src)
+	if data, err := cmd.CombinedOutput(); err != nil {
+		t.Fatal(err, string(data))
+	}
+	err := encode(t.Context(), settings{Seconds: 3, Kbps: 300}, src, filepath.Join(dir, "out.mp4"))
+	if err == nil || !strings.Contains(err.Error(), "视频时长 0.04 秒，压缩后 ") || !strings.Contains(err.Error(), "允许的最大大小") {
+		t.Fatalf("missing size diagnostics: %v", err)
+	}
+}
+
 func TestBlackVideoWithAudio(t *testing.T) {
 	for _, tool := range []string{"ffmpeg", "ffprobe"} {
 		if _, err := exec.LookPath(tool); err != nil {

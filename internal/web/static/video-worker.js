@@ -48,25 +48,28 @@ self.onmessage=async({data})=>{
    const percent=Math.min(99,Math.floor(progress*100));
    if(percent>last){last=percent;postMessage({percent})}
   });
-  postMessage({percent:0});
-  if(ff.exec('-v','error','-xerror','-protocol_whitelist','file','-f','mov','-enable_drefs','0',
+  if(!data.direct){
+   postMessage({percent:0});
+   if(ff.exec('-v','error','-xerror','-protocol_whitelist','file','-f','mov','-enable_drefs','0',
    '-threads',threads,'-i','/input/source','-map',`0:v:${video}`,...(audio===null?[]:['-map',`0:a:${audio}`]),
    '-filter_threads','1','-threads:v',threads,'-threads:a','1',
    '-map_metadata','-1','-map_chapters','-1','-vf',`fps=25,scale=${width}:${height},setsar=1,format=yuv420p`,
    '-c:v','libx264','-preset','ultrafast','-b:v',String(bitrate),'-maxrate',String(bitrate),'-bufsize',String(bitrate),
-   '-c:a','aac','-ac','1','-ar','48000','-b:a','64k','-t',String(seconds+1),'-fs','83886080','out.mp4')!==0)
+   '-c:a','aac','-ac','1','-ar','48000','-b:a','64k','-t',String(seconds+1),'-fs',String(data.maxUpload),'out.mp4')!==0)
    throw Error('encode');
-  ff.reset();
+   ff.reset();
+  }
   ff.setProgress(()=>{});
   postMessage({checking:true});
   // Stop decoding the result as soon as a non-black frame is found.
   const filter="blackframe=amount=0:threshold=19,metadata=mode=select:key=lavfi.blackframe.pblack:function=expr:value=100:expr='lt(VALUE1,VALUE2)',scale=1:1,format=gray";
-  if(ff.exec('-v','error','-xerror','-threads','1','-i','out.mp4','-map','0:v:0','-filter_threads','1','-vf',filter,'-frames:v','1','-threads','1','-f','rawvideo','pixel')!==0)
+  if(ff.exec('-v','error','-xerror','-protocol_whitelist','file','-f','mov','-enable_drefs','0','-threads','1','-i',data.direct?'/input/source':'out.mp4','-map','0:v:0','-filter_threads','1','-vf',filter,'-frames:v','1','-threads','1','-f','rawvideo','pixel')!==0)
    throw Error('decode');
   if(!ff.FS.stat('pixel').size){
    postMessage({black:true});
    return;
   }
+  if(data.direct){postMessage({direct:true});return}
   const {buffer}=ff.FS.readFile('out.mp4');
   postMessage({buffer},[buffer]);
  }catch{

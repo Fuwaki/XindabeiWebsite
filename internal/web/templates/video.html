@@ -8,7 +8,7 @@
 <label>压缩码率上限（Mbps）<input type="number" name="mbps" required min="0.3" max="5" step="0.1" value="{{.Data.Mbps}}"></label>
 <label>视频时长上限（秒）<input type="number" name="seconds" required min="1" max="300" value="{{.Data.Seconds}}"></label>
 </div>
-<small>成片最高 5 Mbps，最长 300 秒。浏览器上传前按不超过 2 Mbps 的目标码率压缩，上传文件最大 80 MiB。只影响新处理的视频。</small>
+<small>成片最高 5 Mbps，最长 300 秒。合规视频直接上传，其余视频按最高 2 Mbps 的目标码率压缩。上传按 3 Mbps 加 64 KiB 余量计算，最大 50 MiB。只影响新处理的视频。</small>
 {{if and (eq .Data.Storage "s3") (not .Data.S3)}}<div class="error">当前对象存储缺少服务器配置，请恢复配置或切换到本地存储。</div>{{end}}
 <label>成片存储<select name="storage">
 <option value="local">服务器本地</option>

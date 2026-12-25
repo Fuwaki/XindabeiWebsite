@@ -24,9 +24,10 @@ import (
 )
 
 const (
-	chunkSize = 256 << 10
-	maxSource = 80 << 20
-	maxOutput = 200 << 20
+	chunkSize          = 256 << 10
+	maxSource          = 50 << 20
+	uploadLimitMessage = "上传文件不能超过 50 MiB，请重新选择视频并压缩后上传"
+	maxOutput          = 200 << 20
 )
 
 type service struct {
@@ -196,6 +197,9 @@ func (s *service) write(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if isChunk {
+			if v.Total > maxSource {
+				return problem{400, uploadLimitMessage}
+			}
 			if id != v.ID || v.Received != offset || v.Received >= v.Total || int64(len(data)) != min(int64(chunkSize), v.Total-offset) || v.Error != "" {
 				return problem{409, "进度已改变，请重新选择原视频续传"}
 			}
@@ -204,7 +208,7 @@ func (s *service) write(w http.ResponseWriter, r *http.Request) {
 		size, err := strconv.ParseInt(r.PostFormValue("size"), 10, 64)
 		fp := r.PostFormValue("fingerprint")
 		if err != nil || size < 16 || size > maxSource || !fingerprintPattern.MatchString(fp) {
-			return problem{400, "请在浏览器中压缩视频，上传文件不能超过 80 MiB"}
+			return problem{400, uploadLimitMessage}
 		}
 		if fp == v.Fingerprint && size == v.Total && v.Error == "" {
 			_, err = tx.Exec(ctx, "UPDATE race_videos SET updated_at=now() WHERE id=$1", v.ID)

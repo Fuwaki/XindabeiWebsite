@@ -91,14 +91,22 @@ func TestVideoLifecycle(t *testing.T) {
 	}
 	begin(nil, 403)
 	begin(spectator, 403)
-	tooLarge := url.Values{"size": {strconv.Itoa(80<<20 + 1)}, "fingerprint": {strings.Repeat("b", 64)}}
-	r := httptest.NewRequest("POST", "/videos/1/begin", strings.NewReader(tooLarge.Encode()))
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request(member, r, 400)
+	for _, tc := range []struct{ size, status int }{{50 << 20, 200}, {50<<20 + 1, 400}} {
+		form := url.Values{"size": {strconv.Itoa(tc.size)}, "fingerprint": {strings.Repeat("b", 64)}}
+		r := httptest.NewRequest("POST", "/videos/1/begin", strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := request(member, r, tc.status)
+		if tc.status == 400 && !strings.Contains(w.Body.String(), "50 MiB") {
+			t.Fatal(w.Body.String())
+		}
+	}
 	a.VideoQuotaMiB = 1
 	begin(member, 507)
 	a.VideoQuotaMiB = 10240
 	v := begin(member, 200)
+	run("UPDATE race_videos SET total=$1 WHERE id=$2", 50<<20+1, v.ID)
+	chunk(member, v.ID, 0, raw[:chunkSize], 400)
+	run("UPDATE race_videos SET total=$1 WHERE id=$2", len(raw), v.ID)
 	chunk(member, v.ID, 0, make([]byte, chunkSize), 400)
 	chunk(spectator, v.ID, 0, raw[:chunkSize], 403)
 	chunk(member, v.ID, 0, raw[:chunkSize], 200)
