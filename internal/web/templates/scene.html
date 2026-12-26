@@ -7,27 +7,22 @@
   <div id="choices"></div>
 </dialog>
 <div hidden id="options">
-  <div id="menuItems" class="stack" {{with .User}}data-name="{{.Name}}"{{end}}>
+  <nav aria-label="赛场导航" id="menuItems" class="stack" {{with .User}}data-name="{{.Name}}"{{end}}>
     {{if staff .User}}<form method="post" action="/account">{{template "csrf" .}}
       <input type="hidden" name="action" value="view"><input type="hidden" name="view" value="classic">
       <button>返回管理后台</button><small>选手视角 · 本人报名和提交真实生效</small>
     </form>{{end}}
     {{if .User}}<a href="/account">{{or .User.Name "个人资料"}} · 账号设置</a>{{else}}<a href="/login">登录</a><a href="/register">注册账号</a>{{end}}
-    {{if or (not .User) (can .User "race.read")}}
-      {{if or (eq .Scene "races") (eq .Scene "auth_login") (eq .Scene "auth_register")}}<button id="registrationMenu">竞赛报名</button>{{else}}<a href="/races#registration">竞赛报名</a>{{end}}
-    {{end}}
-    {{if or (not .User) (can .User "race.submit")}}<a href="/submissions">成绩提交</a>{{end}}
-    {{if or (not .User) (can .User "race.board")}}<a href="/boards">排行榜</a>{{end}}
-    {{if or (not .User) (can .User "docs.read")}}<a href="/docs">教程资料</a><a href="/docs?view=announcements">通知公告</a>{{end}}
-    {{if and forumEnabled (or (not .User) (can .User "tech.read"))}}<a href="/tech">技术交流</a>{{end}}
-    <label class="appearance">外观
-      <select id="appearance">
-        <option value="system">跟随系统</option>
-        <option value="light">浅色</option>
-        <option value="dark">深色</option>
-      </select>
-    </label>
-  </div>
+    <div class="race-nav">
+      {{if or (not .User) (can .User "race.read")}}
+        {{if or (eq .Scene "races") (eq .Scene "auth_login") (eq .Scene "auth_register")}}<button id="registrationMenu">竞赛报名</button>{{else}}<a href="/races#registration">竞赛报名</a>{{end}}
+      {{end}}
+      {{if or (not .User) (can .User "race.submit")}}<a href="/submissions">成绩提交</a>{{end}}
+      {{if or (not .User) (can .User "race.board")}}<a href="/boards">排行榜</a>{{end}}
+      {{if or (not .User) (can .User "docs.read")}}<a href="/docs">教程资料</a><a href="/docs?view=announcements">通知公告</a>{{end}}
+      {{if and forumEnabled (or (not .User) (can .User "tech.read"))}}<a href="/tech">技术交流</a>{{end}}
+    </div>
+  </nav>
   {{if or (eq .Scene "race_signup") (eq .Scene "race_board") (eq .Scene "submission")}}
     {{$id := 0}}{{$board := false}}{{$open := false}}{{$submit := false}}
     {{if eq .Scene "submission"}}

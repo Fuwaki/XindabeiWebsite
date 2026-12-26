@@ -35,7 +35,8 @@
 .profile details form {padding:6px 0 24px}
 .fm-desk .auth-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:18px 24px;align-items:end}
 .fm-desk .auth-image {display:flex;align-items:center;gap:8px}
-.account-form section>.spread {align-items:baseline;gap:8px 20px;margin-bottom:14px;padding-right:90px}
+.account-form section>.spread {align-items:baseline;gap:8px 20px;margin-bottom:14px}
+.account-form .auth-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
 .account-form a {font-size:14px;min-height:44px;display:inline-flex;align-items:center}
 
 .docs {max-width:920px}
@@ -62,12 +63,12 @@
 .docs form.forum-act button {border:1px solid;padding:0 14px;font-weight:750}
 .docs .panel {min-width:0}
 
-@media(max-width:850px) and (max-aspect-ratio:3/2),(max-width:650px),(max-aspect-ratio:9/10) {
+@media (width <= 900px), (orientation:portrait) {
   .pt-right {display:flex;flex-wrap:wrap;max-width:none;justify-content:space-between;align-items:center;margin-top:12px}
   .poster-track {display:block}
   .pt-right a {font-size:14px;padding:12px}
   .docs .forum-search,.docs .forum-search input[type=search] {flex:1}
-  .account-form section>.spread {padding-right:0}
   .profile-grid {grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0 20px}
   .profile-cell strong {font-size:17px}
+  .account-form .auth-fields {grid-template-columns:1fr}
 }

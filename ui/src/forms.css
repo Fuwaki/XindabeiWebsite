@@ -32,7 +32,7 @@
 
 .fm-meta .fm-period {
   min-width: 0;
-  font: 600 12.5px/1.65 var(--mono);
+  font: 600 12.5px/1.65 var(--sans);
   letter-spacing: -.015em;
   color: var(--muted, #626265);
 }
@@ -228,7 +228,7 @@
 .fm-desk .timing input[name=raw_seconds] {
   min-height: 0;
   padding: 4px 0 8px;
-  font: 900 clamp(40px, 6.4vw, 68px)/1 var(--mono);
+  font: 900 clamp(40px, 6.4vw, 68px)/1 var(--sans);
   letter-spacing: -.065em;
   caret-color: var(--red);
 }
@@ -262,7 +262,7 @@
   flex: none;
   margin-left: auto;
   color: var(--red);
-  font: 700 12px/1 var(--mono);
+  font: 700 12px/1 var(--sans);
   white-space: nowrap;
 }
 
@@ -285,7 +285,7 @@
 
 .fm-desk .timing-sum output {
   color: var(--red);
-  font: 800 clamp(22px, 3.6vw, 34px)/1 var(--mono);
+  font: 800 clamp(22px, 3.6vw, 34px)/1 var(--sans);
   letter-spacing: -.04em;
   text-align: right;
 }
@@ -385,7 +385,7 @@
 }
 
 .fm-desk .history-meta strong {
-  font: 800 18px/1.3 var(--mono);
+  font: 800 18px/1.3 var(--sans);
   letter-spacing: -.03em;
 }
 

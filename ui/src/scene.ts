@@ -3,14 +3,14 @@ import { submitForm } from './api';
 import { mountDirectory, showProfile } from './directory';
 import { mountForm } from './forms';
 import { blank, get, readout, setupMenu, setupPanel, type Surface } from './shell';
-import { motion, type Focus } from './motion';
+import { compactLayout, motion, type Focus } from './motion';
 import { standings } from './standings';
 import { fetchPage, mountAccount, prefetch, sendAccount } from './session';
 
 type Readout = Parameters<Surface['readout']>;
 /** One form on the paper. Unfinished ones are kept while the user looks elsewhere. */
 interface Sheet {
-  kind: 'signup' | 'submit' | 'account';
+  kind: 'signup' | 'submit' | 'account' | 'info';
   path: string;
   nodes: Node[];
   look: string;
@@ -18,34 +18,6 @@ interface Sheet {
   reading?: Readout;
   best?: string;
 }
-
-// Share the classic interface's preference. An absent key follows the system.
-const appearance = get<HTMLSelectElement>('#appearance');
-const systemDark = matchMedia('(prefers-color-scheme: dark)');
-function applyTheme() {
-  document.documentElement.dataset.theme = appearance.value === 'system'
-    ? (systemDark.matches ? 'dark' : 'light') : appearance.value;
-}
-function readTheme() {
-  try {
-    const saved = localStorage.getItem('theme');
-    appearance.value = saved === 'dark' || saved === 'light' ? saved : 'system';
-  } catch { /* Keep the in-page choice when storage is unavailable. */ }
-  applyTheme();
-}
-appearance.onchange = () => {
-  applyTheme();
-  try {
-    if (appearance.value === 'system') localStorage.removeItem('theme');
-    else localStorage.setItem('theme', appearance.value);
-  } catch { /* Storage is optional. */ }
-};
-systemDark.addEventListener('change', applyTheme);
-window.addEventListener('storage', event => {
-  if (event.key === 'theme' || event.key === null) readTheme();
-});
-window.addEventListener('pageshow', event => { if (event.persisted) readTheme(); });
-readTheme();
 
 const main = get('main');
 main.innerHTML = arena;
@@ -65,7 +37,19 @@ const guest = !!menu.querySelector('[href="/login"]');
 const account = get<HTMLAnchorElement>('#account');
 account.href = guest ? '/login' : '/account';
 account.textContent = guest ? '登录' : menu.dataset.name || '我的账号';
-get('#menu').onclick = () => panel('赛场菜单', menu, ...(mine ? [mine] : []));
+// Share the server-rendered links and permissions across layouts.
+account.before(menu);
+const menuButton = get('#menu');
+menuButton.onclick = () => {
+  panel('赛场菜单', menu, ...(mine ? [mine] : []));
+  menuButton.setAttribute('aria-expanded', 'true');
+};
+dialog.addEventListener('close', () => {
+  if (!dialog.open) menuButton.setAttribute('aria-expanded', 'false');
+});
+compactLayout.addEventListener('change', event => {
+  if (!event.matches && dialog.contains(menu)) dialog.close();
+});
 const canRead = home || !!menu.querySelector('[href="/races#registration"]');
 const canSubmit = !guest && !!menu.querySelector('[href="/submissions"]');
 const canRank = !guest && !!menu.querySelector('[href="/boards"]');
@@ -75,8 +59,8 @@ const signup = get<HTMLAnchorElement>('#signup');
 const registration = get<HTMLButtonElement>('#registration');
 const timing = get<HTMLAnchorElement>('#toTiming');
 const resume = get<HTMLButtonElement>('#resume');
-const toBoard = get<HTMLAnchorElement>('#toBoard');
-const split = get<HTMLButtonElement>('#split');
+const toBoard = get<HTMLButtonElement>('#toBoard');
+const viewBoard = get<HTMLAnchorElement>('#viewBoard');
 const instrument = get('#instrument');
 const editor = get('#editor');
 const paper = get('.sheet', editor);
@@ -87,8 +71,8 @@ const parent = document.querySelector<HTMLElement>(home ? '#events' : '#groups')
 const announcements = document.querySelector<HTMLElement>('#bulletins');
 const homeURL = page === 'races' ? location.pathname + location.search : '/races';
 if (!canRead) get('#toHome').removeAttribute('href');
-const camera = motion(main, {focus, preview: show});
-const board = standings(main, renderReading, () => focus('board'));
+const camera = motion(main);
+const board = standings(renderReading);
 const scripts = window as Window & {scInitTiming?: (root: HTMLElement) => void; scInitVideo?: (root: HTMLElement) => void};
 const notice = get('#result');
 const drafts = new Map<string, Sheet>();
@@ -166,13 +150,32 @@ function renderReading() {
   const stats = board.stats;
   instrument.hidden = false;
   if (mode === 'edit' && active?.reading) readout(...active.reading);
-  else if (current && membership(current)) {
+  else if (mode !== 'edit' && current && membership(current)) {
     const value = stats?.score ?? score;
     const status = stats?.rank ? [`第 ${stats.rank} 名`, stats.gap].filter(Boolean).join(' · ') : value ? '已报名' : '已报名 · 等待首个成绩';
     readout('我的队伍', value || blank(unit), unit, team || stats?.team || '我的队伍', status);
   } else if (mode === 'board' && board.reading) readout(...board.reading);
   else instrument.hidden = true;
   get('#home').hidden = !instrument.hidden;
+}
+
+// In-page transitions can render before history updates the address bar.
+function markNavigation(target: string) {
+  const {pathname, searchParams, hash} = new URL(target, location.href);
+  let href = pathname;
+  if (hash === '#registration' || hash === '#rules' || pathname.endsWith('/signup')) href = '/races#registration';
+  else if (pathname.endsWith('/submit')) href = '/submissions';
+  else if (hash === '#notices' || (pathname.startsWith('/docs') &&
+    (searchParams.get('view') === 'announcements' || source.querySelector('.forum-topic[data-kind="通知公告"]')))) {
+    href = '/docs?view=announcements';
+  } else if (pathname.startsWith('/docs/')) href = '/docs';
+  else if (pathname.startsWith('/tech/')) href = '/tech';
+
+  for (const item of [account, ...menu.querySelectorAll<HTMLElement>('a, #registrationMenu')]) {
+    const destination = item.id === 'registrationMenu' ? '/races#registration' : item.getAttribute('href');
+    if (destination === href) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
+  }
 }
 
 /** Switches the layout. Where the camera goes is up to the caller. */
@@ -182,27 +185,31 @@ function show(next: Focus) {
   camera.change(() => {
     mode = next;
     main.dataset.mode = next;
-    main.dataset.editor = String(!!active);
-    editor.inert = next !== 'edit';
+    const editing = next === 'edit';
+    const trackForm = active?.kind === 'signup' || active?.kind === 'submit';
+    editor.inert = !editing;
+    get('#standings').hidden = editing;
+    viewBoard.hidden = !editing || !trackForm || !board.url;
+    if (!viewBoard.hidden) viewBoard.href = board.url;
+    group.hidden = !current || (editing && !trackForm && active?.path !== homeURL + '#rules');
     toBoardState();
     const joined = current && membership(current), event = current?.parentElement?.dataset;
     const kept = current && drafts.get(route(joined ? 'submit' : 'signup'));
-    resume.hidden = !active || next === 'edit';
-    resume.textContent = active?.kind === 'submit' ? '成绩与记录' : active?.kind === 'signup' ? '继续报名' : active?.path.startsWith('/register') ? '继续注册' : '继续登录';
+    resume.hidden = !trackForm || editing;
+    resume.textContent = active?.kind === 'submit' ? '成绩与记录' : '继续报名';
     signup.hidden = !!active || !!joined || event?.signup !== 'true' || !!current?.hasAttribute('data-reviewed');
     signup.textContent = guest ? '登录报名' : kept ? '继续报名' : '组建队伍';
     timing.hidden = !!active || !joined || event?.submit !== 'true' || !canSubmit;
     timing.textContent = kept ? '继续提交成绩' : '提交成绩与记录';
     registration.hidden = !home || !!active || !current || !signup.hidden || !timing.hidden;
-    get('#standings .desk').toggleAttribute('data-wide', next === 'board');
     renderReading();
-    if (from !== next) get('.overview').scrollTop = get('.rail').scrollTop = 0;
+    if (from !== next) main.scrollTop = get('.overview').scrollTop = get('.rail').scrollTop = 0;
   }, from === 'board' && next !== 'board');
 }
 function toBoardState() {
-  const open = mode === 'board', name = get('span', toBoard).textContent;
+  const open = mode === 'board';
   toBoard.setAttribute('aria-expanded', String(open));
-  split.setAttribute('aria-label', `${open ? '收起' : '展开'}${name}，可拖动调整`);
+  get('span', toBoard).textContent = open ? '收起' : '展开';
 }
 
 function focus(next: Focus, push = true) {
@@ -210,6 +217,7 @@ function focus(next: Focus, push = true) {
   if (next === 'edit' && !active) next = 'home';
   show(next);
   const target = next === 'edit' ? active!.path : next === 'board' && board.url ? board.url : homeURL;
+  markNavigation(next === 'board' ? '/boards' : target);
   const state = {mode: next, id: current?.dataset.id, editPath: active?.path};
   if (!history.state?.mode) history.replaceState(state, '', location.href);
   else if (push && (history.state.mode !== next || history.state.id !== state.id || location.pathname + location.search !== target)) {
@@ -286,14 +294,11 @@ function choose(track: HTMLElement) {
   } else heading.style.setProperty('--size', String(Math.min(10, Math.max(3, Math.ceil(Array.from(title).length / 2)))));
   get('#meta').textContent = outlook(track);
   get('#rules').hidden = !home;
-  get('#rules').onclick = () => {
-    const tool = event.querySelector<HTMLElement>(`[data-tool="${id}"]`);
-    panel('赛程与规则', get('.schedule', event), ...(tool ? [tool] : []));
-  };
+  get('#rules').onclick = () => openInfo('rules');
   showNeighbors(track, event);
 }
 
-function showRegistration() {
+function registrationContent() {
   const sections: HTMLElement[] = [];
   for (const event of parent!.querySelectorAll('section')) {
     const rows = document.createElement('div');
@@ -309,8 +314,10 @@ function showRegistration() {
         row.onclick = event => {
           if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
-          dialog.close();
-          if (track !== current) switchGroup(track);
+          if (track !== current) {
+            camera.change(() => choose(track));
+            camera.plate(code(track));
+          }
           void openEditor(row.pathname);
         };
         state.textContent = guest ? '登录报名' : '立即报名';
@@ -320,7 +327,6 @@ function showRegistration() {
       row.append(track.textContent!, state);
       rows.append(row);
     }
-    // Track selection may rebuild the rail before the dialog closes.
     const info = get('.registration-info', event).cloneNode(true) as HTMLElement;
     if (event.querySelector('button[aria-current]')) sections.unshift(info, rows);
     else sections.push(info, rows);
@@ -329,6 +335,12 @@ function showRegistration() {
     const empty = document.createElement('p');
     empty.textContent = '暂无可报名的赛事。';
     sections.push(empty);
+  }
+  if (mine) {
+    const entries = mine.cloneNode(true) as HTMLElement;
+    entries.removeAttribute('id');
+    entries.classList.add('my-entries');
+    sections.push(entries);
   }
   const pager = get('.race-pages');
   if (pager.childElementCount) {
@@ -339,16 +351,69 @@ function showRegistration() {
   if (announcements) {
     const notices = document.createElement('button');
     notices.textContent = '查看通知公告';
-    notices.onclick = () => panel('通知公告', announcements);
+    notices.onclick = () => openInfo('notices');
     sections.push(notices);
   }
-  panel('竞赛报名', ...sections);
+  return sections;
+}
+
+const infoTitles = {registration: '竞赛报名', rules: '赛程与规则', notices: '通知公告'};
+type Info = keyof typeof infoTitles;
+
+function openInfo(name: Info, push = true) {
+  if (posting || !home) return;
+  const event = current?.parentElement;
+  if ((name === 'rules' && !event) || (name === 'notices' && !announcements)) return;
+  if (dialog.open) dialog.close();
+  park();
+  const path = homeURL + '#' + name;
+  place({kind: 'info', path, nodes: [], look: '', dirty: false}, () => {
+    const heading = document.createElement('h2');
+    heading.tabIndex = -1;
+    heading.textContent = infoTitles[name];
+    formDesk.classList.add('info-page');
+    formDesk.append(heading);
+    if (name === 'registration') formDesk.append(...registrationContent());
+    if (name === 'notices' && announcements) {
+      const list = announcements.cloneNode(true) as HTMLElement;
+      list.removeAttribute('id');
+      list.classList.add('bulletins');
+      if (!list.querySelector('a[href^="/docs/p/"]')) {
+        const empty = document.createElement('p');
+        empty.className = 'muted';
+        empty.textContent = '暂无公告';
+        list.prepend(empty);
+      }
+      formDesk.append(list);
+    }
+    if (name === 'rules') {
+      formDesk.append(get('.schedule', event!).cloneNode(true));
+      const tool = event!.querySelector<HTMLElement>(`[data-tool="${current!.dataset.id}"]`);
+      if (tool) {
+        // The calculator keeps its inputs and listeners when changing views.
+        formDesk.append(tool);
+        scripts.scInitTiming?.(tool);
+      }
+    }
+  });
+  focus('edit', push);
+  get('h2', formDesk).focus({preventScroll:true});
+}
+function restoreInfo(path: string, push: boolean) {
+  const key = path.split('#')[1];
+  if (key !== 'registration' && key !== 'rules' && key !== 'notices') return false;
+  openInfo(key, push);
+  return true;
 }
 
 /** Takes the current form off the paper, keeping it if there is something to lose. */
 function park() {
   loading?.abort();
-  if (active && active.kind !== 'account' && (active.dirty || formDesk.querySelector('[aria-busy=true]'))) {
+  if (active?.kind === 'info') {
+    const tool = formDesk.querySelector<HTMLElement>('[data-tool]');
+    if (tool) parent?.querySelector(`button[data-id="${tool.dataset.tool}"]`)?.parentElement?.append(tool);
+  }
+  if (active && (active.kind === 'submit' || active.kind === 'signup') && (active.dirty || formDesk.querySelector('[aria-busy=true]'))) {
     active.nodes = [...formDesk.childNodes];
     drafts.set(active.path, active);
   }
@@ -372,7 +437,7 @@ function switchGroup(track: HTMLElement) {
   focus(mode === 'board' ? 'board' : 'home');
 }
 function groupChoices() {
-  const action = mode === 'edit' && active?.kind !== 'account' ? active?.kind as 'signup' | 'submit' | undefined : undefined;
+  const action = mode === 'edit' && (active?.kind === 'submit' || active?.kind === 'signup') ? active.kind : undefined;
   const nodes: HTMLElement[] = [];
   for (const event of home ? parent!.querySelectorAll<HTMLElement>('section') : [parent!]) {
     const heading = document.createElement('h3');
@@ -395,6 +460,12 @@ function groupChoices() {
         groupMenu.hidePopover?.();
         if (dialog.open) dialog.close();
         if (selected) return;
+        if (mode === 'edit' && active?.kind === 'info') {
+          park();
+          choose(track);
+          camera.plate(code(track));
+          return openInfo('rules');
+        }
         if (!action) return switchGroup(track);
         // Stay on the same paper and load the same form for the other group.
         park();
@@ -570,7 +641,7 @@ function mountTracks() {
   const tracks = parent ? [...parent.querySelectorAll<HTMLElement>('button[data-id]')] : [];
   if (announcements) {
     get('#notices').hidden = false;
-    get('#notices').onclick = () => panel('通知公告', announcements);
+    get('#notices').onclick = () => openInfo('notices');
   }
   if (!tracks.length) {
     get('#home .edition span').textContent = '竞赛报名';
@@ -588,32 +659,24 @@ function mountTracks() {
     if (page === 'race_signup' || page === 'submission') attachForm(source, location.pathname);
   }
   if (auth) attachAccount(source, new URL(location.href), homeURL);
+  const initialHash = location.hash;
   focus(page === 'race_board' ? 'board' : active ? 'edit' : 'home');
   if (home) {
-    registration.onclick = showRegistration;
+    registration.onclick = () => openInfo('registration');
     const entry = menu.querySelector<HTMLElement>('#registrationMenu');
-    if (entry) entry.onclick = showRegistration;
-    const linked = () => {
-      if (location.hash !== '#registration') return;
-      history.replaceState(history.state, '', location.pathname + location.search);
-      showRegistration();
-    };
-    window.addEventListener('hashchange', linked);
-    linked();
+    if (entry) entry.onclick = () => openInfo('registration');
+    if (page === 'races' && initialHash) {
+      restoreInfo(initialHash, false);
+      history.replaceState({mode, id: current?.dataset.id, editPath: active?.path}, '', active?.path || homeURL);
+    }
   }
   const fold = () => {
-    if (active?.kind === 'account') park();
+    if (active?.kind === 'account' || active?.kind === 'info') park();
     focus('home');
   };
   const back = () => focus(under);
-  get('#fold').onclick = fold;
   resume.onclick = () => focus('edit');
-  toBoard.onclick = event => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    if (mode === 'board') back();
-    else focus('board');
-  };
+  toBoard.onclick = () => mode === 'board' ? back() : focus('board');
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || dialog.open || feedback.open || groupMenu.matches(':popover-open') || mode === 'home') return;
     if (mode === 'board') back();
@@ -636,10 +699,10 @@ function mountTracks() {
     if (event.defaultPrevented || !plain(link, event)) return;
     if (link.id === 'toHome' && home) {
       event.preventDefault();
-      focus('home');
+      fold();
     } else if (home && link.pathname === '/races' && link.hash === '#registration' && !link.search) {
       event.preventDefault();
-      showRegistration();
+      openInfo('registration');
     } else if (inside(link)) {
       event.preventDefault();
       if (dialog.open) dialog.close();
@@ -665,9 +728,9 @@ function mountTracks() {
         focus('home', false);
         return history.replaceState({mode: 'home', id: current.dataset.id}, '', homeURL);
       }
-      void openEditor(state.editPath, authNext, false);
+      if (!restoreInfo(state.editPath, false)) void openEditor(state.editPath, authNext, false);
     } else {
-      if (state.mode === 'home' && active?.kind === 'account') park();
+      if (state.mode !== 'edit' && (active?.kind === 'account' || active?.kind === 'info')) park();
       focus(state.mode, false);
     }
   });
@@ -681,8 +744,10 @@ function mountTracks() {
   editor.addEventListener('change', touched);
 }
 
-if (directory) mountDirectory(page, source, camera);
-else mountTracks();
+if (directory) {
+  markNavigation(location.href);
+  mountDirectory(page, source, camera);
+} else mountTracks();
 document.addEventListener('click', event => {
   // Let the sheet leave while the next page loads.
   if (!event.defaultPrevented && dialog.open && (event.target as Element).closest('#choices a[href]')) dialog.close();
@@ -690,7 +755,7 @@ document.addEventListener('click', event => {
 if (message.textContent) feedback.showModal();
 main.addEventListener('submit', async event => {
   const form = event.target;
-  if (!(form instanceof HTMLFormElement) || form.method !== 'post' || event.defaultPrevented) return;
+  if (!(form instanceof HTMLFormElement) || menu.contains(form) || form.method !== 'post' || event.defaultPrevented) return;
   event.preventDefault();
   if (posting) return;
   const prompt = event.submitter?.dataset.confirm;

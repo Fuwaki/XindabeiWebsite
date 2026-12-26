@@ -3,7 +3,7 @@ import type { motion } from './motion';
 
 /** The account page answers some of its forms with a new version of itself. */
 export function showProfile(source: ParentNode) {
-  const desk = get('.rail .desk');
+  const desk = get('#editor .desk');
   const cells = [...source.querySelectorAll('.profile-cell strong')].map(cell => cell.textContent!.trim());
   readout('参赛账号', cells[1] ?? '', '', cells[0] ?? '', [cells[2], cells[3]].filter(Boolean).join(' · '));
   desk.classList.add('fm-desk', 'profile');
@@ -14,14 +14,14 @@ export function showProfile(source: ParentNode) {
 
 // Lists, articles and the profile use the arena with the paper fully open.
 export function mountDirectory(page: string, source: HTMLElement, camera: ReturnType<typeof motion>) {
-  const main = get('main'), rail = get('.rail'), desk = get('.desk', rail);
+  const main = get('main'), editor = get('#editor'), desk = get('.desk', editor);
   const heading = source.querySelector('h1'), title = heading?.textContent?.trim() || '';
   const text = (selector: string) => source.querySelector(selector)?.textContent?.trim() ?? '';
   const count = (selector: string) => String(source.querySelectorAll(selector).length).padStart(2, '0');
   main.dataset.mode = 'directory';
   get('#instrument').hidden = false;
-  get('#back').hidden = false;
-  get('#toBoard b').hidden = get('#split').hidden = true;
+  editor.inert = false;
+  get('#standings').hidden = true;
   let label = title;
   if (page === 'boards') {
     const n = count('.poster-track');
@@ -55,12 +55,9 @@ export function mountDirectory(page: string, source: HTMLElement, camera: Return
     desk.classList.add('docs');
     desk.append(...source.childNodes);
   }
-  const titleBar = get('#toBoard');
-  titleBar.removeAttribute('aria-expanded');
-  if (page !== 'forum_post') {
-    titleBar.setAttribute('role', 'heading');
-    titleBar.setAttribute('aria-level', '1');
-  }
-  get('span', titleBar).textContent = label;
+  const titleBar = document.createElement(page === 'forum_post' ? 'div' : 'h2');
+  titleBar.className = 'directory-title';
+  titleBar.textContent = label;
+  desk.before(titleBar);
   if (camera.open('directory')) desk.animate([{opacity: 0, translate: '0 8px'}, {opacity: 1, translate: 'none'}], {duration: 240, easing: 'ease-out'});
 }

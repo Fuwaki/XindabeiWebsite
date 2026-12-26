@@ -8,26 +8,28 @@
    colour or opacity uses --quick. Lengths --home, --board, --edit, --slant,
    --w, --h, --text and --sheet come from motion.ts. */
 :root {
+  color-scheme:light dark;
   --red:#d92b14; --ink:#0d0d10; --paper:#f6f5f0; --muted:#626265; --rule:#0d0d1033;
   --inverse:white; --ink-rgb:13 13 16;
-  --gutter:clamp(26px,4.4vw,100px); --slant:4vw;
+  --header:clamp(76px,11svh,116px); --gutter:clamp(26px,4.4vw,100px); --slant:4vw;
   --spring:linear(0,.033,.11,.208,.311,.412,.505,.589,.661,.724,.776,.82,.857,.886,.911,.931,.947,.96,.97,.978,.985,.99,.994,.997,1);
   --travel:.48s; --quick:.16s ease-out;
   --display:'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif;
-  --mono:'JetBrains Mono','Sarasa Mono SC',ui-monospace,monospace;
+  --sans:MiSans,'PingFang SC',var(--display);
   --arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6'%3E%3Cpath d='M2 12h19M13 4l8 8-8 8'/%3E%3C/svg%3E");
   --cross:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6'%3E%3Cpath d='M4 4l16 16M20 4 4 20'/%3E%3C/svg%3E");
 }
-/* Only the paper surfaces change. The poster, road, lane and its controls
+/* Only the paper surfaces and header change. The poster, road, lane and its controls
    keep their original palette, including during panel transitions. */
-:root[data-theme=dark] :where(#standings,#editor,.utilities,#split,#groupMenu,dialog,#result,#browser-check) {
-  color-scheme:dark;
-  --ink:#f5f4ef; --ink-rgb:245 244 239; --inverse:#101013;
-  --paper:#151518; --muted:#b6b5b3; --rule:#f5f4ef33; --red:#ff6952;
+@media (prefers-color-scheme:dark) {
+  :where(#standings,#editor,.topbar,#groupMenu,dialog,#result,#browser-check) {
+    --ink:#f5f4ef; --ink-rgb:245 244 239; --inverse:#101013;
+    --paper:#151518; --muted:#b6b5b3; --rule:#f5f4ef33; --red:#ff6952;
+  }
 }
 * {box-sizing:border-box}
 [hidden] {display:none!important}
-body {margin:0;background:var(--red);color:var(--ink);font:600 16px/1.4 MiSans,'PingFang SC',var(--display);-webkit-tap-highlight-color:transparent}
+body {margin:0;background:var(--red);color:var(--ink);font:600 16px/1.4 var(--sans);-webkit-tap-highlight-color:transparent}
 button,textarea,input {font:inherit;color:inherit}
 button,a {cursor:pointer;touch-action:manipulation}
 button {background:none;border:0;padding:0;min-height:44px;min-width:44px}
@@ -39,25 +41,49 @@ button svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2}
 #menu,.edition,#group,.bar,.identity,.utilities,#account,.digits,#actions,#links {display:flex;align-items:center}
 
 /* Arrows point where something goes: forward to a step, or along the way the paper moves. */
-#actions :is(a,button)::after,.step::after,.login-board::after,#choices :is(a,button)::after,#toBoard b,#fold::after,.close::after {
+#actions :is(a,button)::after,.step::after,.login-board::after,#choices :is(a,button)::after,#toBoard::before,#viewBoard::after,.info-page :is(a,button)::after,.close::after {
   content:'';flex:none;width:1.05em;height:1.05em;background:currentColor;mask:var(--arrow) center/contain no-repeat;
 }
 
 /* ---------- frame ---------- */
 main {position:relative;isolation:isolate;height:100dvh;width:100%;overflow:hidden;background:var(--red);color:white;overflow-wrap:anywhere;--stop:var(--home)}
-main:is([data-mode=board],[data-mode=directory]) {--stop:var(--board)}
-main[data-mode=edit] {--stop:var(--edit)}
+main[data-mode=board] {--stop:var(--board)}
+main:is([data-mode=edit],[data-mode=directory]) {--stop:var(--edit)}
 /* Nothing is drawn until the scene stands, so the previous page stays on screen. */
 main:not([data-ready]) {visibility:hidden;animation:fallback 0s 4s forwards}
 @keyframes fallback {to{visibility:visible}}
-.identity,.utilities {position:absolute;z-index:5;top:clamp(14px,3.3svh,56px);height:44px;font-size:clamp(13px,1vw,17px);font-weight:850}
-.identity {left:var(--gutter)}
+.topbar {position:absolute;inset:0 0 auto;z-index:5;height:var(--header);display:flex;align-items:center;gap:12px;padding:env(safe-area-inset-top) calc(var(--gutter)*.7) 0 calc(var(--gutter)*.78);font-size:clamp(13px,1vw,17px);font-weight:850}
+#toHome {display:flex;align-items:center;min-height:44px;text-decoration:none;font-size:clamp(14px,1.2vw,22px)}
+.identity {font-size:clamp(13px,1vw,18px);font-weight:850;margin-bottom:clamp(12px,2svh,26px)}
 .identity small {font:inherit;border-left:1px solid;padding-left:.8em;margin-left:.8em}
-.identity a,#account {display:flex;align-items:center;min-height:44px;text-decoration:none}
-.identity a:hover {text-decoration:underline}
-.utilities {right:calc(var(--gutter)*.7);color:var(--ink);gap:16px}
-#account {display:block;line-height:44px;min-width:44px;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
-#menu {justify-content:center}
+.utilities {gap:16px;margin-left:auto;min-width:0}
+#account {display:block;text-decoration:none;line-height:44px;min-width:44px;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+#menu {display:none;justify-content:center}
+.topbar #menuItems {display:flex;flex-direction:row;align-items:center;gap:clamp(12px,1.55vw,36px);white-space:nowrap}
+.topbar #menuItems :is(a,button) {display:flex;align-items:center;min-height:44px;min-width:0;text-decoration:none}
+.topbar #menuItems :is(a,button):hover {color:var(--red)}
+:is(.topbar,#choices) #menuItems :is(a,button)[aria-current=page],#account[aria-current=page] {
+  color:var(--red);text-decoration:underline solid currentColor 4px;
+  text-underline-offset:8px;text-decoration-skip-ink:none;
+}
+.topbar #menuItems :is([href="/login"],[href="/account"]) {display:none}
+.topbar .race-nav {display:flex;align-items:center;gap:inherit;order:-1;flex:none}
+.topbar .race-nav:empty {display:none}
+main[data-mode=home] .topbar .race-nav {color:white}
+main[data-mode=home] .topbar #menuItems .race-nav :is(a,button):hover {color:white;text-decoration:underline;text-underline-offset:8px}
+.topbar #menuItems form {text-align:center}
+.topbar #menuItems form button {margin:auto;min-height:28px}
+.topbar #menuItems form small {display:block;font-size:10px;color:var(--muted)}
+@media (width > 900px) and (orientation:landscape) {
+  #toHome {flex:none;white-space:nowrap}
+  .topbar .utilities {color:var(--ink);gap:clamp(12px,1.55vw,36px)}
+  #account {max-width:8em}
+}
+@media (900px < width <= 1150px) and (orientation:landscape) {
+  .topbar #menuItems,.topbar .utilities {gap:10px}
+  #account {max-width:5.5em}
+  .topbar #menuItems form small {white-space:normal;max-width:10em}
+}
 #menu svg {width:26px;height:26px}
 :is(#menu,#account):hover {color:var(--red)}
 
@@ -66,11 +92,24 @@ main:not([data-ready]) {visibility:hidden;animation:fallback 0s 4s forwards}
 .graphic {overflow:hidden;z-index:-1}
 .graphic svg {position:absolute;left:0;top:0;height:auto;overflow:visible;transform-origin:0 0}
 .shade {background:linear-gradient(var(--red) calc(var(--text,42svh) + 4px),#d92b1400 calc(var(--text,42svh) + 22svh));opacity:0}
-.moving :is(.track,.car,#standings,.lane,#editor,#split) {will-change:transform}
+/* Fade two increasingly soft layers into the top of the home artwork.
+   The opaque paper covers the right side; the header itself stays clear. */
+@media (width > 900px) and (orientation:landscape) {
+  .poster-haze,.graphic::after {
+    position:absolute;inset:0 0 auto;height:calc(var(--header)*2.2);
+    opacity:0;transition:opacity var(--travel) var(--spring);
+    -webkit-backdrop-filter:blur(var(--blur));backdrop-filter:blur(var(--blur));
+    mask-image:linear-gradient(to bottom,black,rgb(0 0 0 / .9) 23%,transparent var(--fade));
+  }
+  .poster-haze {--blur:8px;--fade:100%;background:rgb(217 43 20 / .55)}
+  .graphic::after {content:'';--blur:22px;--fade:78%;background:rgb(183 29 10 / .85)}
+  main[data-mode=home] .graphic::after,main[data-mode=home] .poster-haze {opacity:1}
+}
+.moving :is(.track,.car,#standings,#editor) {will-change:transform}
 
 /* ---------- red side ---------- */
-.hub {position:absolute;z-index:1;inset:0 auto 0 0;width:calc(var(--stop) - var(--slant));display:flex}
-.overview {position:relative;width:min(100%,39vw);padding:clamp(82px,12svh,145px) 1vw clamp(78px,10svh,126px) var(--gutter);display:flex;flex-direction:column;justify-content:safe center;align-items:flex-start;min-width:0;overflow:hidden auto;scrollbar-width:none}
+.hub {position:absolute;z-index:1;inset:var(--header) auto 0 0;width:calc(var(--stop) - var(--slant));display:flex}
+.overview {position:relative;width:min(100%,39vw);padding:0 1vw 5svh var(--gutter);display:flex;flex-direction:column;justify-content:safe center;align-items:flex-start;min-width:0;overflow:hidden auto;scrollbar-width:none}
 .overview>* {flex:none;max-width:100%}
 .edition {gap:14px;letter-spacing:.11em;font-weight:850;font-size:clamp(15px,1.35vw,26px)}
 .edition i {display:block;flex:none;width:2em;height:.84em;transform:skew(-23deg);margin-left:5px;background:repeating-linear-gradient(90deg,currentColor 0 .46em,transparent .46em .72em)}
@@ -92,13 +131,10 @@ h1 span {display:block;font-size:.422em;line-height:1.2;margin:.3em 0 0 .065em;l
 #actions :is(a,button)::after {transition:translate var(--travel) var(--spring)}
 #actions :is(a,button):hover {background:var(--paper);color:var(--ink)}
 #actions :is(a,button):hover::after {translate:.25em 0}
-#actions #back {flex-direction:row-reverse}
-#actions #back::after {rotate:180deg}
-#actions #back:hover::after {translate:-.25em 0}
 main[aria-busy=true] #actions :is(a,button)::after {animation:drive .7s ease-in-out infinite alternate}
 @keyframes drive {to{translate:.4em 0}}
 #links {gap:20px;flex-wrap:wrap;margin-top:6px}
-#instrument {margin:3svh 0 0}
+#instrument,main:not([data-mode=home]) #home {margin:3svh 0 0}
 #instrument .edition {font-size:clamp(14px,1.15vw,21px)}
 #team {display:block;width:fit-content;margin-top:12px;font:900 clamp(22px,2.3vw,42px)/1.25 var(--display)}
 main[data-mode=home] #team {max-width:30vw;text-wrap:balance}
@@ -107,37 +143,36 @@ main[data-mode=home] #team {max-width:30vw;text-wrap:balance}
 #display {font:italic 900 min(calc(49vw/var(--digits,6)),14svh)/1 Arial,sans-serif;letter-spacing:-.045em;font-variant-numeric:tabular-nums;white-space:nowrap}
 #display.blank {opacity:.5}
 #summary {font-size:clamp(13px,1.05vw,19px);margin:7px 0 0;line-height:1.6;width:fit-content}
-main:not([data-mode=home]) .overview {width:100%;justify-content:flex-start;padding-left:calc(var(--gutter)*.78);padding-bottom:4svh}
+main:not([data-mode=home]) .overview {width:100%;justify-content:flex-start;padding-left:calc(var(--gutter)*.78);padding-block:16px 4svh;height:fit-content;max-height:100%}
 main:not([data-mode=home]) #meta {display:none}
 main:is([data-mode=board],[data-mode=directory]) h1 {font-size:min(6vw,10.5svh)}
 main:is([data-mode=board],[data-mode=directory]) #home h1.custom {font-size:max(22px,min(calc(25vw/var(--size)),9svh))}
 main:is([data-mode=board],[data-mode=directory]) #display {font-size:min(calc(36vw/var(--digits,6)),11svh)}
-main[data-mode=edit] .overview {width:calc((var(--edit) - var(--slant))*.34)}
-main[data-mode=edit] #links {display:none}
+main[data-mode=edit] .controls {display:none}
+main:not([data-mode=home]) .identity {display:none}
 main[data-mode=edit] h1 {font-size:min(5vw,9svh)}
 main[data-mode=edit] #home h1.custom {font-size:max(20px,min(calc(19vw/var(--size)),7svh))}
 main[data-mode=edit] #display {font-size:min(calc(29vw/var(--digits,6)),10svh)}
 main[data-mode=edit] #team {font-size:clamp(19px,1.8vw,32px)}
 
 /* ---------- paper: standings ---------- */
-/* The lane is the strip of road colour that keeps two sheets apart. */
-#standings,.lane {position:absolute;z-index:3;top:0;bottom:0;left:0;width:calc(var(--w) - var(--board) + var(--slant));clip-path:polygon(calc(2*var(--slant)) 0,100% 0,100% 100%,0 100%)}
-.lane {background:var(--red);opacity:0;pointer-events:none}
-#standings {background:var(--paper);color:var(--ink);display:flex;flex-direction:column;padding:clamp(82px,12svh,142px) 0 4svh calc(2*var(--slant) + 8px)}
+#standings {position:absolute;z-index:3;top:0;bottom:0;left:0;width:calc(var(--w) - var(--board) + var(--slant));clip-path:polygon(calc(2*var(--slant)) 0,100% 0,100% 100%,0 100%)}
+#standings {background:var(--paper);color:var(--ink);display:flex;flex-direction:column;padding:var(--header) 0 4svh calc(2*var(--slant) + 8px)}
 .rail {width:calc(var(--w) - var(--stop) - var(--slant) - 8px);min-height:0;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;padding:10px clamp(18px,2.3vw,48px) 24px 0;container-type:inline-size;margin-block:auto}
-main:is([data-mode=board],[data-mode=directory]) #standings {padding-bottom:0}
-main:is([data-mode=board],[data-mode=directory]) .rail {margin-block:0;flex:1;padding-bottom:5svh}
+main[data-mode=board] #standings {padding-bottom:0}
+main[data-mode=board] .rail {margin-block:0;flex:1;padding-bottom:5svh}
 .morphing :is(.overview,.rail) {overflow:visible}
 .morphing :is(.overview>*,.controls>*,.rail>*) {will-change:translate,scale,opacity}
 .ghost {position:absolute;overflow:hidden;container-type:inline-size;pointer-events:none}
 #standings .desk {min-width:0;font-size:14px;line-height:1.65;transition:opacity var(--quick)}
 .desk[aria-busy=true] {opacity:.35;pointer-events:none}
-#toBoard {display:flex;min-height:48px;justify-content:space-between;gap:8px;align-items:center;font:950 clamp(21px,10cqw,58px)/1.2 var(--display);letter-spacing:-.04em;text-decoration:none;transform:skewX(-6deg);transform-origin:0 100%;margin:0 5px 16px 0;user-select:none;-webkit-user-select:none}
-#toBoard b {width:.8em;height:.8em;rotate:180deg;transition:rotate var(--travel) var(--spring),translate var(--travel) var(--spring)}
-#toBoard[aria-expanded=true] b {rotate:0deg}
-#toBoard[href]:hover {color:var(--red)}
-#toBoard[href]:hover b {translate:-.12em 0}
-#toBoard[href][aria-expanded=true]:hover b {translate:.12em 0}
+.ranking-header {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+#rankingTitle {font:950 clamp(21px,10cqw,58px)/1.2 var(--display);letter-spacing:-.04em}
+#toBoard {display:inline-flex;align-items:center;justify-content:center;flex:none;gap:10px;padding:0 18px;background:var(--ink);color:var(--paper);font-size:16px;font-weight:850}
+#toBoard:hover {background:var(--red);color:var(--inverse)}
+#toBoard[aria-expanded=false]::before {rotate:180deg}
+#toBoard[aria-expanded=true]::before {order:1}
+main[data-mode=home] .ranking-header {flex-direction:column-reverse;align-items:flex-start;gap:18px}
 .neighbors {border-block:2px solid}
 .neighbors button {font-size:clamp(15px,5.8cqw,26px);display:flex;align-items:center;gap:12px;width:100%;min-height:clamp(56px,8svh,94px);border-top:1px solid var(--rule);text-align:left;font-weight:900}
 .neighbors button:first-child {border-top:0}
@@ -152,22 +187,17 @@ main:is([data-mode=board],[data-mode=directory]) .rail {margin-block:0;flex:1;pa
 #forecast {font-size:14px;margin:0 0 22px;line-height:1.4}
 #forecast strong {display:block;color:var(--red);font:italic 850 clamp(24px,21cqw,68px)/1.3 Arial,sans-serif}
 #forecast small {color:var(--muted)}
-main:not([data-mode=edit]) #forecast {display:none}
-main[data-mode=edit] .rail {padding-right:1.2vw}
-main[data-mode=edit] #toBoard {font-size:clamp(18px,12cqw,32px)}
-#split {position:absolute;z-index:4;top:0;left:0;width:46px;height:84px;cursor:grab;touch-action:none;display:grid;place-items:center}
-#split:active {cursor:grabbing}
-#split i {display:block;background:var(--ink);width:30px;height:72px;clip-path:polygon(35% 0,100% 0,65% 100%,0 100%);position:relative;transition:scale var(--travel) var(--spring)}
-#split i::before {content:'';position:absolute;inset:26px 12px;background:repeating-linear-gradient(90deg,var(--inverse) 0 2px,transparent 2px 4px);transform:skewX(-8deg)}
-#split:is(:hover,:active,:focus-visible) i {scale:1.12}
+main:not([data-mode=board]) #forecast {display:none}
 
 /* ---------- paper: form ---------- */
-#editor {--left:calc((var(--edit) - var(--slant))*.34 - var(--slant));position:absolute;z-index:2;top:0;bottom:0;left:var(--left);width:calc(var(--edit) + var(--slant) - var(--left));background:var(--paper);color:var(--ink);clip-path:polygon(calc(2*var(--slant)) 0,100% 0,calc(100% - 2*var(--slant)) 100%,0 100%);visibility:hidden}
-.sheet {position:absolute;inset:0 calc(2*var(--slant) - 4px) 0 calc(2*var(--slant) - 6px);padding:clamp(16px,3svh,40px) 24px 56px 14px;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin}
-.sheet .desk {transition:opacity var(--quick)}
-#fold {position:sticky;top:0;float:right;z-index:1;display:flex;align-items:center;gap:.5em;background:var(--paper);font-size:14px;font-weight:800;padding:0 4px 0 10px}
-#fold:hover {color:var(--red)}
-.sheet .desk>h2,.account-form h2 {font-size:clamp(26px,3.1vw,56px);margin:0 0 2vh}
+#editor {position:absolute;z-index:2;inset:0 0 0 calc(var(--edit) - var(--slant));background:var(--paper);color:var(--ink);clip-path:polygon(calc(2*var(--slant)) 0,100% 0,100% 100%,0 100%);visibility:hidden}
+.sheet {position:absolute;inset:var(--header) 0 0 calc(2*var(--slant));padding:16px var(--gutter) max(40px,env(safe-area-inset-bottom)) 1.2vw;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin}
+.sheet .desk,.directory-title {max-width:1080px;margin-inline:auto;transition:opacity var(--quick)}
+#viewBoard {float:right;display:flex;align-items:center;gap:.5em;min-height:44px;font-size:14px;font-weight:800;text-decoration:none}
+#viewBoard:hover {color:var(--red)}
+.sheet .desk>h2,.account-form h2,.directory-title {font:900 clamp(28px,3.1vw,56px)/1.16 var(--display);letter-spacing:-.055em;transform:skew(-7deg);transform-origin:left bottom;margin-block:0 clamp(18px,3.6svh,40px)}
+.sheet .desk>h2 {width:fit-content;max-width:95%}
+.sheet .account-form h2 {margin:0}
 h2 {font:900 clamp(30px,3.4vw,60px)/1.16 var(--display);letter-spacing:-.055em;margin:0;transform:skew(-7deg);transform-origin:left bottom}
 .fine {color:var(--muted);font-size:13px;line-height:1.6;margin:18px 0 0}
 
@@ -176,18 +206,21 @@ dialog {border:0;background:var(--paper);color:var(--ink);overscroll-behavior:co
 dialog::backdrop {background:#0d0d1073;opacity:0;transition:opacity .32s ease-out,display .32s allow-discrete,overlay .32s allow-discrete}
 dialog[open],dialog[open]::backdrop {transition-duration:var(--travel)}
 dialog[open]::backdrop {opacity:1}
-#panel {margin:0 0 0 auto;width:min(94vw,600px);height:100dvh;padding:0 clamp(20px,3vw,44px) 0 84px;clip-path:polygon(64px 0,100% 0,100% 100%,0 100%);translate:100% 0;flex-direction:column}
+#panel {margin:0 0 0 auto;width:88vw;height:100dvh;padding:env(safe-area-inset-top) max(22px,env(safe-area-inset-right)) 0 22px;translate:100% 0;flex-direction:column}
+#panelTitle {font-size:28px}
+.my-entries {margin:24px 0;line-height:1.75}
+.my-entries h3 {margin:0;border-bottom:2px solid;padding-bottom:8px}
 #panel[open] {display:flex;translate:0}
 @starting-style {
   #panel[open] {translate:100% 0}
   dialog[open]::backdrop {opacity:0}
 }
-.bar {flex:none;justify-content:space-between;gap:16px;padding:clamp(16px,3.4svh,38px) 0 16px;border-bottom:3px solid}
+.bar {flex:none;justify-content:space-between;gap:16px;padding:16px 0 12px;border-bottom:3px solid}
 .close {display:grid;place-items:center;flex:none;margin-right:-10px;font-size:22px}
 .close::after {mask-image:var(--cross)}
 .close:hover {color:var(--red)}
-#choices {flex:1;min-height:0;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;padding-bottom:40px}
-#choices :is(button,a) {width:100%;min-height:64px;border-bottom:1px solid var(--rule);display:flex;align-items:center;gap:16px;font-size:21px;font-weight:900;text-align:left;text-decoration:none;overflow-wrap:anywhere}
+#choices {flex:1;min-height:0;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+#choices :is(button,a) {width:100%;min-height:54px;border-bottom:1px solid var(--rule);display:flex;align-items:center;gap:16px;font-size:17px;font-weight:900;text-align:left;text-decoration:none;overflow-wrap:anywhere}
 #choices :is(button,a)::after {margin-left:auto;font-size:.8em;opacity:.35;transition:translate var(--travel) var(--spring),opacity var(--quick)}
 #choices :is(button,a):hover::after {translate:.25em 0;opacity:1}
 #choices em {flex:none;margin-left:auto;font:700 14px var(--display)}
@@ -196,29 +229,36 @@ dialog[open]::backdrop {opacity:1}
 #choices b {flex:none;font:italic 800 .75em Arial,sans-serif}
 #choices button:disabled {color:var(--muted)}
 #choices .stack {gap:0}
-.appearance {display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:64px;border-bottom:1px solid var(--rule);font-size:21px;font-weight:900}
-.appearance select {font:700 16px var(--display);color:inherit;background:var(--paper);border:0;min-height:44px;cursor:pointer;text-align:right;padding-inline:8px}
-.appearance select:hover {color:var(--red)}
 #choices h3 {margin:26px 0 6px;font-size:16px}
 #choices .row {gap:18px}
-#choices .row a {width:auto;min-height:48px;border:0;font-size:16px;gap:8px}
-#choices :is(.schedule,#mine) {gap:18px;line-height:1.75;padding-top:20px}
-#choices .details {white-space:pre-line}
+#choices .row a {width:auto;min-height:48px;border:0;font-size:14px;gap:8px}
+:is(.info-page .schedule,#choices #mine) {gap:18px;line-height:1.75;padding-top:20px}
 .registration-info {line-height:1.75;padding-top:20px}
-#choices .schedule .registration-info,.expanded-only {padding-top:0}
+.info-page .schedule .registration-info,.expanded-only {padding-top:0}
 .registration-info strong {display:block;font-size:18px;margin-bottom:6px}
 .registration-rows {border-top:2px solid;margin:14px 0 20px}
-#choices .registration-rows>:is(a,div) {display:flex;align-items:center;gap:12px;min-height:58px;padding:8px 0;border-bottom:1px solid var(--rule);font-size:19px;font-weight:800}
+.info-page .registration-rows>:is(a,div) {display:flex;align-items:center;gap:12px;min-height:58px;padding:8px 0;border-bottom:1px solid var(--rule);font-size:19px;font-weight:800}
+.info-page :is(a,button) {display:flex;align-items:center;gap:12px;min-height:52px;border-bottom:1px solid var(--rule);font-weight:800;text-align:left;text-decoration:none}
+.info-page :is(a,button)::after {margin-left:auto;opacity:.55}
+.info-page :is(a,button):hover {color:var(--red)}
+.info-page .bulletins {gap:0;border-top:2px solid}
+.info-page .bulletins p {margin:20px 0}
+.info-page .bulletins small {flex:none;color:var(--muted)}
+.info-page .registration-rows a::after {margin-left:0}
+.registration-rows em {margin-left:auto;font:700 15px var(--display)}
 .registration-rows div em {color:var(--muted)}
-#choices .registration-rows em {max-width:56%;text-align:right}
+.info-page .schedule {border-top:2px solid}
+.info-page .details {white-space:pre-line;max-width:50em;font-weight:500;line-height:1.95}
+.info-page .calculator label {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.info-page .registration-rows em {max-width:56%;text-align:right}
 .registration-rows a em {color:var(--red)}
-#choices .calculator {margin:24px 0}
+.info-page .calculator {margin:24px 0}
 .calculator summary {cursor:pointer;padding:16px 0;border-block:2px solid;font-size:18px;font-weight:800}
 .calculator fieldset {border:0;margin:16px 0;padding:0;min-width:0}
 .calculator legend {display:none}
 .calculator label {padding:10px 0}
 .calculator label b {margin-left:auto}
-.calculator output {font:800 24px var(--mono);display:block}
+.calculator output {font:800 24px var(--sans);font-variant-numeric:tabular-nums;display:block}
 .calculator input[type=number] {padding:10px;border:2px solid;width:100%;background:transparent}
 #groupMenu {position:fixed;inset:auto;margin:0;border:0;padding:4px 18px 10px;min-width:min(340px,calc(100vw - 24px));overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;background:var(--paper);color:var(--ink);border-top:4px solid var(--ink);box-shadow:0 18px 50px #0d0d1059;opacity:0;translate:0 -10px;transition:translate .3s var(--spring),opacity var(--quick),display .3s allow-discrete,overlay .3s allow-discrete}
 #groupMenu:popover-open {opacity:1;translate:0}
@@ -256,34 +296,43 @@ input[type=checkbox] {width:20px;height:20px;flex:none;margin:0}
 #browser-check h1 {font:900 24px var(--display);white-space:normal;transform:none}
 #browser-check p {margin:0}
 
+@media (width > 900px) and (orientation:landscape) and (height > 540px) {
+  .sheet,main[data-mode=board] .rail {padding-top:clamp(28px,5svh,56px)}
+}
 @media(max-width:1150px) {
   :root {--gutter:3.4vw}
   .rail {padding-right:1.6vw}
-  .utilities {gap:4px;right:12px}
+  .utilities {gap:4px}
   #group {font-size:16px}
   #actions :is(a,button) {font-size:15px;padding-inline:14px;gap:12px}
 }
-@media(max-height:540px) and (min-width:651px) and (min-aspect-ratio:3/2) {
-  .identity,.utilities {top:2px}
-  .overview,main:not([data-mode=home]) .overview {padding-block:46px 6px}
+@media(max-height:540px) and (width > 900px) and (min-aspect-ratio:3/2) {
+  :root {--header:48px}
+  .overview,main:not([data-mode=home]) .overview {padding-block:4px 6px}
   #links {margin:0;gap:12px;background:var(--red)}
   main[data-mode=home] .overview {width:35vw}
   #standings {padding-block:48px 8px}
   #actions {margin-top:8px}
   #actions :is(a,button) {min-height:44px}
-  #meta {font-size:12px;white-space:nowrap}
-  .identity small {display:none}
+  #meta {font-size:12px;max-width:25vw;text-wrap:balance}
+  .identity {margin-bottom:6px}
+  main[data-mode=home] .controls {max-width:24vw}
+  main[data-mode=home] #links {font-size:12px;gap:8px}
+  main[data-mode=home] h1 {font-size:min(9vw,14svh);margin-block:1.5svh 2svh}
   h1 {font-size:min(9vw,14svh);margin-block:4px}
-  main[data-mode=edit] #account {display:none}
 }
-@media(max-width:850px) and (max-aspect-ratio:3/2),(max-width:650px),(max-aspect-ratio:9/10) {
+@media (width <= 900px), (orientation:portrait) {
   :root {--gutter:clamp(18px,5.5vw,46px)}
-  .identity,.utilities {top:max(7px,env(safe-area-inset-top));font-size:12px;letter-spacing:0}
+  :root {--header:calc(54px + env(safe-area-inset-top))}
+  .topbar {padding-inline:var(--gutter) calc(var(--gutter) - 10px);gap:8px;font-size:12px}
+  #toHome {flex:none;font-size:clamp(12px,3.6vw,16px)}
+  .identity {margin:0 0 12px;font-size:13px}
   .identity small {margin-left:.6em;padding-left:.6em}
-  .utilities {color:white;gap:2px;right:calc(var(--gutter) - 10px)}
-  :is(#menu,#account):hover {color:inherit}
-  .hub {top:max(54px,calc(env(safe-area-inset-top) + 48px));bottom:auto;width:100%;height:calc(var(--stop) - var(--slant) - max(54px,calc(env(safe-area-inset-top) + 48px)));display:block}
-  .overview,main:not([data-mode=home]) .overview,main[data-mode=edit] .overview {width:100%;max-height:100%;justify-content:flex-start;padding:8px var(--gutter) 12px}
+  .topbar #menuItems {display:none}
+  #menu {display:flex}
+  .topbar .utilities {gap:2px;color:white;--red:white}
+  .hub {bottom:auto;width:100%;height:calc(var(--stop) - var(--slant) - var(--header));display:block}
+  .overview,main:not([data-mode=home]) .overview {width:100%;max-height:100%;justify-content:flex-start;padding:8px var(--gutter) 12px}
   h1 {font-size:min(20vw,10.2svh);margin:10px 0 1.5svh -.035em}
   #home h1.custom {font-size:max(24px,min(calc(75vw/var(--size)),9svh))}
   h1 span {font-size:.405em}
@@ -299,6 +348,8 @@ input[type=checkbox] {width:20px;height:20px;flex:none;margin:0}
   .digits {margin:8px 0}
   #display {font-size:min(calc(94vw/var(--digits,6)),9svh)}
   main:not([data-mode=home]) .overview {padding-block:0 8px}
+  main:is([data-mode=edit],[data-mode=directory]) .overview {max-height:26dvh}
+  main[data-mode=edit] .overview:has(#group[hidden]) {padding:0}
   main:not([data-mode=home]) .controls {margin:4px 0 0}
   main:not([data-mode=home]) :is(#home,#links,#instrument .edition) {display:none}
   main:is([data-mode=board],[data-mode=directory]) #summary {display:none}
@@ -309,40 +360,36 @@ input[type=checkbox] {width:20px;height:20px;flex:none;margin:0}
   main:not([data-mode=home]) #actions :is(a,button) {padding:0 12px;min-height:44px;font-size:14px}
   main[data-mode=edit] #summary {margin:0;width:100%;font-size:12px}
 
-  #standings,.lane {width:auto;right:0;bottom:auto;height:calc(var(--h) - var(--board) + var(--slant));clip-path:polygon(0 calc(2*var(--slant)),100% 0,100% 100%,0 100%)}
+  #standings {width:auto;right:0;bottom:auto;height:calc(var(--h) - var(--board) + var(--slant));clip-path:polygon(0 calc(2*var(--slant)),100% 0,100% 100%,0 100%)}
   #standings {padding:calc(2*var(--slant)) 0 0}
-  .rail,main:is([data-mode=board],[data-mode=directory],[data-mode=edit]) .rail {width:auto;flex:none;height:calc(var(--h) - var(--stop) - var(--slant));margin:0;padding:0 var(--gutter) calc(16px + env(safe-area-inset-bottom))}
-  #toBoard {margin:0 5px 4px 0;font-size:24px;min-height:44px;touch-action:none}
-  #toBoard b {rotate:-90deg}
-  #toBoard[aria-expanded=true] b {rotate:90deg}
-  #toBoard[href]:hover b,#toBoard[href][aria-expanded=true]:hover b {translate:none}
+  .rail,main[data-mode=board] .rail {width:auto;flex:none;height:calc(var(--h) - var(--stop) - var(--slant));margin:0;padding:0 var(--gutter) calc(16px + env(safe-area-inset-bottom))}
+  #toBoard {display:none}
+  #rankingTitle {font-size:24px;line-height:44px}
+  .ranking-header {margin-bottom:4px}
+  main[data-mode=home] {overflow-y:auto;scrollbar-width:thin;overflow-anchor:none}
+  main[data-mode=home] .overview {max-height:none;overflow:visible}
+  main[data-mode=home] .graphic {height:max(100%,var(--home))}
+  main[data-mode=home] #standings {height:auto;min-height:calc(var(--h) - var(--home) + var(--slant))}
+  main[data-mode=home] .rail {height:auto;overflow:visible}
+  main[data-mode=home]:not(.moving) #editor {display:none}
   #standings .desk>p {margin:8px 0}
   .neighbors {display:flex;flex-wrap:wrap;gap:0 12px}
   .neighbors button {width:auto;flex:1 0 25%;font-size:14px;display:grid;grid-template-columns:auto 1fr;gap:0 6px;align-content:center;min-height:56px;border:0}
   .neighbors small {grid-column:2;margin:0;font-size:12px}
   .neighbors button[aria-pressed=true] b {box-shadow:none}
-  #split {width:80px;height:44px}
-  #split i {transform:rotate(84deg);height:64px;width:24px}
-  #split i::before {inset:22px 9px}
-  main[data-mode=edit] #toBoard {font-size:18px;float:right;gap:8px}
   #forecast {margin:0;display:flex;gap:8px;align-items:center;min-height:44px}
   #forecast strong {font-size:22px}
   #forecast small {display:none}
-  main[data-mode=edit] .desk {clear:both}
-
-  #editor {left:0;width:100%;top:var(--sheet);bottom:auto;height:calc(var(--edit) + var(--slant) - var(--sheet));clip-path:polygon(0 calc(2*var(--slant)),100% 0,100% calc(100% - 2*var(--slant)),0 100%)}
-  .sheet {inset:0;padding:calc(2*var(--slant) + 2px) var(--gutter) calc(2*var(--slant) + 41px)}
-  .sheet .desk>h2,.account-form h2 {margin:4px 0 12px}
-  #fold::after {rotate:90deg}
+  #editor {inset:var(--sheet) 0 0;clip-path:polygon(0 calc(2*var(--slant)),100% 0,100% 100%,0 100%)}
+  .sheet {inset:calc(2*var(--slant)) 0 0;padding:12px var(--gutter) calc(32px + env(safe-area-inset-bottom))}
+  .sheet .desk>h2,.directory-title {margin-block:4px 16px}
+  .info-page .registration-rows>:is(a,div) {font-size:17px}
+  .registration-rows em {font-size:14px}
+  #viewBoard {min-height:38px}
   h2 {font-size:30px}
 
-  #panel {margin:auto 0 0;width:100%;height:auto;max-height:88dvh;padding:26px var(--gutter) 0;clip-path:polygon(0 26px,100% 0,100% 100%,0 100%);translate:0 100%}
-  @starting-style {#panel[open] {translate:0 100%}}
-  .bar {padding:12px 0 10px}
-  #choices {padding-bottom:calc(28px + env(safe-area-inset-bottom))}
-  #choices :is(button,a),.appearance {min-height:56px;font-size:19px}
 }
-@media(max-width:650px) and (max-height:700px) {
+@media(max-width:900px) and (max-height:700px) {
   .overview {padding-top:0}
   h1 {font-size:8.75svh;margin-block:6px}
   .controls {margin-top:8px}
@@ -352,7 +399,7 @@ input[type=checkbox] {width:20px;height:20px;flex:none;margin:0}
   #actions :is(a,button) {font-size:14px;padding-inline:10px;gap:8px}
   #links {gap:10px}
 }
-@media(max-width:650px) and (max-height:620px) {
+@media(max-width:900px) and (max-height:620px) {
   #instrument .edition {display:none}
   #team,main[data-mode=home] #team {font-size:18px}
 }

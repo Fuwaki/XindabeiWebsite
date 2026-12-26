@@ -1,8 +1,10 @@
-    <div class="identity"><a id="toHome" href="/races">湖南科技大学<small>信息学院</small></a></div>
-    <div class="utilities">
-      <a id="account"></a>
-      <button id="menu" aria-label="赛场菜单" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 8h22M6 16h17"/></svg></button>
-    </div>
+    <header class="topbar">
+      <a id="toHome" href="/races" title="返回首页">第十二届信达杯智能车竞赛</a>
+      <div class="utilities">
+        <a id="account"></a>
+        <button id="menu" aria-controls="panel" aria-expanded="false" aria-label="赛场菜单" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 8h22M6 16h17"/></svg></button>
+      </div>
+    </header>
     <div class="graphic" aria-hidden="true">
       <svg class="track" viewBox="0 0 900 800">
         <defs>
@@ -55,9 +57,11 @@
         </g>
       </svg>
       <div class="shade"></div>
+      <div class="poster-haze"></div>
     </div>
     <div class="hub">
       <div class="overview">
+        <div class="identity">湖南科技大学<small>信息学院</small></div>
         <section id="home" hidden>
           <div class="edition"><i></i><span></span></div>
           <h1></h1>
@@ -73,29 +77,29 @@
         <div class="controls">
           <div id="actions">
             <a id="signup" hidden></a>
-            <button id="registration" aria-haspopup="dialog" hidden>赛事安排</button>
+            <button id="registration" hidden>赛事安排</button>
             <a id="toTiming" hidden></a>
             <button id="resume" hidden></button>
-            <a id="back" href="/races" hidden>返回赛场</a>
           </div>
-          <div id="links"><button id="rules" aria-haspopup="dialog" hidden>赛程与规则</button><button id="notices" aria-haspopup="dialog" hidden>通知公告</button></div>
+          <div id="links"><button id="rules" hidden>赛程与规则</button><button id="notices" hidden>通知公告</button></div>
         </div>
       </div>
     </div>
     <section id="editor" aria-label="参赛操作" inert>
       <div class="sheet">
-        <button id="fold">收起</button>
+        <a id="viewBoard" hidden>查看排名</a>
         <div class="desk"></div>
       </div>
     </section>
-    <div class="lane"></div>
     <section id="standings" aria-label="赛场动态">
       <div class="rail">
-        <a id="toBoard" aria-expanded="false"><span>实时排名</span><b aria-hidden="true"></b></a>
+        <div class="ranking-header">
+          <h2 id="rankingTitle">实时排名</h2>
+          <button id="toBoard" type="button" aria-expanded="false" aria-controls="rankingList"><span>展开</span></button>
+        </div>
         <div id="forecast" hidden></div>
-        <div class="desk"></div>
+        <div id="rankingList" class="desk"></div>
       </div>
     </section>
-    <button id="split" aria-controls="standings" aria-label="展开赛场动态，可拖动调整"><i></i></button>
     <div id="groupMenu" popover></div>
     <div id="result" role="status" hidden></div>
