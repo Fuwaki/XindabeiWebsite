@@ -20,6 +20,13 @@
     {{if or (not .User) (can .User "race.board")}}<a href="/boards">排行榜</a>{{end}}
     {{if or (not .User) (can .User "docs.read")}}<a href="/docs">教程资料</a><a href="/docs?view=announcements">通知公告</a>{{end}}
     {{if and forumEnabled (or (not .User) (can .User "tech.read"))}}<a href="/tech">技术交流</a>{{end}}
+    <label class="appearance">外观
+      <select id="appearance">
+        <option value="system">跟随系统</option>
+        <option value="light">浅色</option>
+        <option value="dark">深色</option>
+      </select>
+    </label>
   </div>
   {{if or (eq .Scene "race_signup") (eq .Scene "race_board") (eq .Scene "submission")}}
     {{$id := 0}}{{$board := false}}{{$open := false}}{{$submit := false}}

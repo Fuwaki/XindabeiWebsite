@@ -213,7 +213,7 @@
   position: relative;
   min-height: var(--board-row-min);
   padding: 0 var(--board-pad);
-  border-top: 1px solid #0d0d1038;
+  border-top: 1px solid rgb(var(--ink-rgb) / .22);
   background: var(--paper);
   color: var(--ink);
   text-align: right;
@@ -343,15 +343,16 @@
 .race-board tbody tr.mine {
   z-index: 1;
   background: var(--ink);
-  color: white;
+  color: var(--inverse);
 }
 
 .race-board tbody tr.mine .delta {
-  color: #eee;
+  color: var(--inverse);
 }
 
 .race-board tbody tr.mine .members {
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--inverse);
+  opacity: .72;
 }
 
 .race-board tbody tr.mine .name::after {
@@ -375,7 +376,7 @@
 #race-empty {
   margin: 0;
   padding: 28px 0;
-  border-top: 1px solid #0d0d1038;
+  border-top: 1px solid rgb(var(--ink-rgb) / .22);
   border-bottom: 2px solid var(--ink);
   color: var(--muted);
   font-size: 14px;

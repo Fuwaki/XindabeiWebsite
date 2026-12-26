@@ -174,7 +174,7 @@
   gap: 10px;
   min-width: 0;
   padding-top: 14px;
-  border-top: 1px solid rgba(13, 13, 16, .16);
+  border-top: 1px solid rgb(var(--ink-rgb) / .16);
 }
 
 .fm-desk .race-line > strong {
@@ -245,7 +245,7 @@
   gap: 10px;
   min-height: 44px;
   padding: 4px 0;
-  border-bottom: 1px solid rgba(13, 13, 16, .14);
+  border-bottom: 1px solid rgb(var(--ink-rgb) / .14);
   color: var(--ink);
   font-size: 13px;
   font-weight: 700;
@@ -273,7 +273,7 @@
   gap: 4px 12px;
   padding: 14px 16px;
   border-left: 4px solid var(--red);
-  background: rgba(13, 13, 16, .055);
+  background: rgb(var(--ink-rgb) / .055);
   font-variant-numeric: tabular-nums;
 }
 
@@ -314,14 +314,14 @@
   height: 4px;
   margin-top: 10px;
   border: 0;
-  background: rgba(13, 13, 16, .14);
+  background: rgb(var(--ink-rgb) / .14);
   accent-color: var(--red);
   appearance: none;
   -webkit-appearance: none;
 }
 
 .fm-desk .mine-list progress.meter::-webkit-progress-bar {
-  background: rgba(13, 13, 16, .14);
+  background: rgb(var(--ink-rgb) / .14);
 }
 
 .fm-desk .mine-list progress.meter::-webkit-progress-value {
@@ -362,7 +362,7 @@
   gap: 14px;
   min-width: 0;
   padding: 14px 0;
-  border-top: 1px solid rgba(13, 13, 16, .14);
+  border-top: 1px solid rgb(var(--ink-rgb) / .14);
 }
 
 .fm-desk .history-row:first-child {
@@ -430,7 +430,7 @@
   margin-top: 16px;
   padding: 14px 16px;
   border-left: 4px solid var(--ink);
-  background: rgba(13, 13, 16, .055);
+  background: rgb(var(--ink-rgb) / .055);
   color: var(--muted, #626265);
   font-size: 13px;
   line-height: 1.6;
@@ -442,8 +442,8 @@
   gap: 8px;
   min-width: 0;
   padding: 12px 14px;
-  border: 1px solid rgba(13, 13, 16, .16);
-  background: rgba(13, 13, 16, .035);
+  border: 1px solid rgb(var(--ink-rgb) / .16);
+  background: rgb(var(--ink-rgb) / .035);
 }
 
 .fm-desk [data-video] small {

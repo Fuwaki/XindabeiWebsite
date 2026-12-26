@@ -19,6 +19,34 @@ interface Sheet {
   best?: string;
 }
 
+// Share the classic interface's preference. An absent key follows the system.
+const appearance = get<HTMLSelectElement>('#appearance');
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  document.documentElement.dataset.theme = appearance.value === 'system'
+    ? (systemDark.matches ? 'dark' : 'light') : appearance.value;
+}
+function readTheme() {
+  try {
+    const saved = localStorage.getItem('theme');
+    appearance.value = saved === 'dark' || saved === 'light' ? saved : 'system';
+  } catch { /* Keep the in-page choice when storage is unavailable. */ }
+  applyTheme();
+}
+appearance.onchange = () => {
+  applyTheme();
+  try {
+    if (appearance.value === 'system') localStorage.removeItem('theme');
+    else localStorage.setItem('theme', appearance.value);
+  } catch { /* Storage is optional. */ }
+};
+systemDark.addEventListener('change', applyTheme);
+window.addEventListener('storage', event => {
+  if (event.key === 'theme' || event.key === null) readTheme();
+});
+window.addEventListener('pageshow', event => { if (event.persisted) readTheme(); });
+readTheme();
+
 const main = get('main');
 main.innerHTML = arena;
 const page = main.dataset.page!;
