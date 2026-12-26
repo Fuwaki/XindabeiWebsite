@@ -93,6 +93,100 @@ func TestAdminBootstrap(t *testing.T) {
 		t.Fatal("password reset lost the administrator's name")
 	}
 }
+
+func TestAdminRegistration(t *testing.T) {
+	a := testkit.New(t)
+	ctx := t.Context()
+	seedUsers(t, a, 1)
+	if _, err := a.DB.Exec(ctx, `UPDATE users SET qq='',email='' WHERE role='root';
+ INSERT INTO races(title,details,reg_start,reg_end,minimum,maximum,fields,board,self_submit,submit_start,submit_end)
+ VALUES('校赛','',now(),now()+interval '1 day',1,2,'{}',true,true,now(),now()+interval '1 day');
+ INSERT INTO race_tracks(race_id,name,unit,ascending) VALUES(1,'光电组','秒',true)`); err != nil {
+		t.Fatal(err)
+	}
+	h := routes(a)
+	register := func(v url.Values, status int) {
+		t.Helper()
+		requestAs(t, a, h, 1, "/admin/users/new", v, status)
+	}
+	for _, id := range []string{"A", "7", "Ab12"} {
+		register(url.Values{"student_id": {id}, "password": {"account-password"}}, 303)
+	}
+	var ok bool
+	if err := a.DB.QueryRow(ctx, `SELECT count(*)=3 FROM users WHERE student_id IN ('a','7','ab12') AND role='user'
+ AND name='' AND grade='' AND class='' AND phone='' AND qq='' AND email='' AND temp_until IS NULL
+ AND has_permission(id,'race.signup') AND NOT has_permission(id,'race.score')`).Scan(&ok); err != nil || !ok {
+		t.Fatal("minimal accounts did not inherit ordinary permissions", err)
+	}
+	for _, id := range []string{"", "AdMiN", "a_b", "ab-12", "学号", strings.Repeat("a", 255)} {
+		register(url.Values{"student_id": {id}, "password": {"account-password"}}, 400)
+	}
+	register(url.Values{"student_id": {"ab12"}, "password": {"account-password"}}, 409)
+	v := url.Values{"student_id": {"Judge1"}, "race.signup": {"false"}, "race.review": {"true"}}
+	register(v, 400)
+	v.Set("password", "account-password")
+	register(v, 400) // No review group: the account and its overrides must roll back.
+	v.Set("review_track", "1")
+	register(v, 303)
+	if err := a.DB.QueryRow(ctx, `SELECT role='user' AND NOT has_permission(id,'race.signup') AND has_permission(id,'race.review')
+ AND EXISTS(SELECT FROM race_review_tracks WHERE user_id=users.id AND track_id=1 AND assigned)
+ AND EXISTS(SELECT FROM audit_log WHERE actor=1 AND action='注册账号' AND detail='用户 #'||users.id
+ AND after_state->>'角色'='普通用户' AND after_state->>'校赛 · 报名'='禁止'
+ AND after_state->>'校赛 · 审核比赛视频'='允许' AND after_state->>'审核组别'='校赛 · 光电组 #1')
+ FROM users WHERE student_id='judge1'`).Scan(&ok); err != nil || !ok {
+		t.Fatal("new reviewer did not get the requested scope and overrides", err)
+	}
+	v = url.Values{"student_id": {"Teacher"}, "password": {"account-password"}, "role": {"admin"}, "docs.post": {"true"}, "qq": {"123456"}, "email": {"T@example.org"}}
+	register(v, 303)
+	if err := a.DB.QueryRow(ctx, `SELECT role='admin' AND has_permission(id,'docs.post') AND email='t@example.org' AND NOT email_verified
+ FROM users WHERE student_id='teacher'`).Scan(&ok); err != nil || !ok {
+		t.Fatal("admin role or optional profile not saved", err)
+	}
+	log := requestAs(t, a, h, 1, "/admin/log?category=权限&q=注册账号", nil, 200)
+	if strings.Count(log, "<article") != 5 || !strings.Contains(log, "发布资料与公告") || !strings.Contains(log, "校赛 · 光电组 #1") || strings.Contains(log, "account-password") || strings.Contains(log, "t@example.org") {
+		t.Fatal("registration history must show only successful registrations and their grants, not credentials or contact details")
+	}
+	v.Set("student_id", "other")
+	v.Del("email")
+	register(v, 409)
+	v.Del("qq")
+	v.Set("email", "t@example.org")
+	register(v, 409)
+}
+
+func TestAdminRegistrationScope(t *testing.T) {
+	a := testkit.New(t)
+	seedUsers(t, a, 5)
+	if _, err := a.DB.Exec(t.Context(), `UPDATE users SET role='admin' WHERE id IN (2,3,4);
+ INSERT INTO user_permissions VALUES (2,'system.users',true),(3,'system.grant',true),
+ (4,'system.users',true),(4,'system.grant',true),(5,'system.users',true)`); err != nil {
+		t.Fatal(err)
+	}
+	h := routes(a)
+	const path = "/admin/users/new"
+	v := url.Values{"student_id": {"test1"}, "password": {"account-password"}}
+	for _, actor := range []int{3, 5} {
+		requestAs(t, a, h, actor, path, nil, 403)
+		requestAs(t, a, h, actor, path, v, 403)
+	}
+	requestAs(t, a, h, 2, path, v, 303)
+	v.Set("student_id", "test2")
+	v.Set("race.signup", "false")
+	requestAs(t, a, h, 2, path, v, 403)
+	v.Set("role", "admin")
+	requestAs(t, a, h, 4, path, v, 403)
+	v.Del("role")
+	v.Set("system.users", "true")
+	requestAs(t, a, h, 4, path, v, 403)
+	v.Del("system.users")
+	requestAs(t, a, h, 4, path, v, 303)
+	var ok bool
+	if err := a.DB.QueryRow(t.Context(), `SELECT NOT has_permission(id,'race.signup') AND NOT has_permission(id,'system.users')
+ FROM users WHERE student_id='test2'`).Scan(&ok); err != nil || !ok {
+		t.Fatal("delegated permissions not applied correctly", err)
+	}
+}
+
 func TestAdminPasswordReset(t *testing.T) {
 	a := testkit.New(t)
 	seedUsers(t, a, 7)

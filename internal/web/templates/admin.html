@@ -33,9 +33,11 @@
 {{if .Next}}<a class="btn" href="?page={{.Next}}&q={{.Search}}">下一页</a>{{end}}</div>{{end}}{{end}}
 {{define "role"}}{{if eq . "root"}}最高管理员{{else if eq . "admin"}}管理员{{else}}普通用户{{end}}{{end}}
 {{define "admin_users"}}{{template "head" .}}{{template "admin_nav" .}}
+<div class="spread">
 <form class="row" method="get"><input name="q" value="{{.Data.Search}}" placeholder="ID{{if can .User "system.users"}}、姓名、学号、QQ 或邮箱{{end}}" size="32" maxlength="80" aria-label="搜索用户"><button>搜索</button></form>
+{{if .Data.CanRegister}}<a class="btn primary" href="/admin/users/new">注册账号</a>{{end}}</div>
 <div class="panel list">{{range .Data.Items}}
-<div class="item spread"><div><a href="/admin/users/{{.ID}}">{{if can $.User "system.users"}}<strong>{{.Name}}</strong> · {{.StudentID}} {{end}}#{{.ID}}</a></div>
+<div class="item spread"><div><a href="/admin/users/{{.ID}}">{{if can $.User "system.users"}}{{with .Name}}<strong>{{.}}</strong> · {{end}}{{.StudentID}} {{end}}#{{.ID}}</a></div>
 <div class="row">{{if .Disabled}}<span class="danger">已停用</span>{{end}}<span class="badge">{{template "role" .Role}}</span><a href="/admin/users/{{.ID}}">查看 ›</a></div></div>
 {{else}}<div class="empty">未找到用户</div>{{end}}</div>{{template "admin_pages" .Data}}{{template "foot" .}}{{end}}
 {{define "admin_log"}}{{template "head" .}}{{template "admin_nav" .}}
@@ -66,9 +68,29 @@
 </section>
 {{if or .Prev .Next}}<div class="pagination">{{if .Prev}}<a class="btn" href="{{.Prev}}">上一页</a>{{end}}{{if .Next}}<a class="btn" href="{{.Next}}">下一页</a>{{end}}</div>{{end}}
 {{end}}{{template "foot" .}}{{end}}
+{{define "admin_register"}}{{template "head" .}}
+<div class="spread"><h1>注册账号</h1><a href="/admin/users">用户管理</a></div>
+<form method="post" class="stack">{{template "csrf" .}}
+<section class="panel stack"><h2>注册资料</h2>
+<small>仅学号和密码必填。学号可用英文字母和数字，不区分大小写。</small>
+{{template "admin_profile" .Data.Target}}</section>
+{{if .Data.CanGrant}}<section class="panel stack">{{template "admin_permissions" .}}</section>{{end}}
+<div><button class="primary">注册账号</button></div>
+</form>{{template "foot" .}}{{end}}
+{{define "admin_profile"}}
+<div class="grid">
+<label>真实姓名<input name="name" maxlength="40" value="{{.Name}}"></label>
+<label>学号<input name="student_id" required maxlength="254" {{if not .ID}}pattern="[a-zA-Z0-9]+" autocomplete="username"{{end}} value="{{.StudentID}}"></label>
+{{if not .ID}}<label>密码<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" placeholder="至少 8 个字符，最多 72 字节" required></label>{{end}}
+<label>年级<input name="grade" inputmode="numeric" pattern="[0-9]{2}" placeholder="入学年份后两位" value="{{.Grade}}"></label>
+<label>专业班级<input name="class" maxlength="60" value="{{.Class}}"></label>
+<label>手机号<input name="phone" type="tel" pattern="1[3-9][0-9]{9}" value="{{.Phone}}"></label>
+<label>QQ<input name="qq" inputmode="numeric" pattern="[1-9][0-9]{4,11}" value="{{.QQ}}"></label>
+<label>邮箱（可选）<input name="email" type="email" maxlength="254" value="{{.Email}}"></label>
+</div>{{end}}
 {{define "admin_settings"}}{{template "head" .}}
 {{$x:=.Data.Target}}
-<div class="spread"><h1>{{if .Data.Defaults}}普通用户默认权限{{else}}{{if can .User "system.users"}}{{$x.Name}}{{else}}用户{{end}} <small>#{{$x.ID}} · {{template "role" $x.Role}}</small>{{end}}</h1><a href="/admin/users">用户管理</a></div>
+<div class="spread"><h1>{{if .Data.Defaults}}普通用户默认权限{{else}}{{if can .User "system.users"}}{{or $x.Name $x.StudentID}}{{else}}用户{{end}} <small>#{{$x.ID}} · {{template "role" $x.Role}}</small>{{end}}</h1><a href="/admin/users">用户管理</a></div>
 {{if .Data.Search}}<div class="notice">{{.Data.Search}}</div>{{end}}
 {{if and (not .Data.Defaults) (can .User "system.users")}}
 <section class="panel stack">
@@ -91,28 +113,27 @@
 {{if $x.Disabled}}<button name="disabled" value="false">恢复账号</button>{{else}}<button class="danger" name="disabled" value="true" data-confirm="停用此账号并退出该用户所有设备？">停用账号</button>{{end}}</form></div>{{end}}</div>
 {{if .Data.CanEdit}}
 <form class="stack" method="post">{{template "csrf" .}}<input type="hidden" name="action" value="profile">
-<div class="grid">
-<label>真实姓名<input name="name" required value="{{$x.Name}}"></label>
-<label>学号<input name="student_id" required value="{{$x.StudentID}}"></label>
-<label>年级<input name="grade" required value="{{$x.Grade}}"></label>
-<label>专业班级<input name="class" required value="{{$x.Class}}"></label>
-<label>手机号<input name="phone" required value="{{$x.Phone}}"></label>
-<label>QQ<input name="qq" required value="{{$x.QQ}}"></label>
-<label>邮箱（可选）<input name="email" type="email" value="{{$x.Email}}"></label>
-</div>
+{{template "admin_profile" $x}}
 <div><button data-confirm="保存后此用户需要重新登录，修改邮箱将清除验证状态。">保存资料</button></div>
 </form>
 {{else}}<div class="row">{{$x.Name}} · {{$x.StudentID}} · {{$x.Grade}} 级 · {{$x.Class}} · {{$x.Phone}} · QQ {{$x.QQ}} · {{$x.Email}}</div>{{end}}</section>{{end}}
 {{if .Data.CanGrant}}
 <form class="panel stack" method="post">{{template "csrf" .}}<input type="hidden" name="action" value="permissions">
+{{template "admin_permissions" .}}
+<div><button class="primary" {{if .Data.Defaults}}data-confirm="更改将影响所有跟随默认设置的用户，确认保存？"{{end}}>保存权限</button></div>
+</form>
+{{else}}<div class="notice">你无法修改该账号的权限。</div>{{end}}
+{{template "foot" .}}{{end}}
+{{define "admin_permissions"}}
+{{$x:=.Data.Target}}
 {{if not .Data.Defaults}}
 {{if eq .User.Role "root"}}<label>系统角色<select name="role"><option value="user">普通用户</option><option value="admin" {{if eq $x.Role "admin"}}selected{{end}}>管理员</option></select></label>
-<small>管理员需单独授权。{{if forumEnabled}}授予版块审核权限即可担任版主。{{else}}保存管理员角色后可配置资料与公告权限。{{end}}</small>{{end}}
+<small>管理员需单独授权。{{if forumEnabled}}授予版块审核权限即可担任版主。{{else if .Data.Creating}}选择管理员角色后可配置资料与公告权限。{{else}}保存管理员角色后可配置资料与公告权限。{{end}}</small>{{end}}
 {{if eq .User.Role "root"}}<small>只负责审核视频时，保留普通用户角色，允许「校赛 → 审核比赛视频」并勾选组别即可，无需授予录分或管理报名权限。</small>{{end}}
 <h2>单独授权</h2>{{end}}
 {{$group:=""}}{{range .Data.Perms}}
 {{if ne $group .Group}}{{if $group}}</div>{{end}}<h3>{{.Group}}</h3><div class="grid">{{$group = .Group}}{{end}}
-<label>{{.Name}}<select name="{{.Key}}">
+<label{{if .AdminOnly}} data-admin-only hidden{{end}}>{{.Name}}<select name="{{.Key}}"{{if .AdminOnly}} disabled{{end}}>
 {{if not $.Data.Defaults}}<option value="inherit">跟随默认（{{if .Base}}允许{{else}}禁止{{end}}）</option>{{end}}
 <option value="true" {{if or (and $.Data.Defaults .Base) (eq .Setting "true")}}selected{{end}}>允许</option>
 <option value="false" {{if or (and $.Data.Defaults (not .Base)) (eq .Setting "false")}}selected{{end}}>禁止</option>
@@ -127,7 +148,4 @@
   {{else}}<small>暂无可分配的组别，请先在比赛设置中开启视频提交。</small>{{end}}</div>
 </section>
 {{end}}
-<div><button class="primary" {{if .Data.Defaults}}data-confirm="更改将影响所有跟随默认设置的用户，确认保存？"{{end}}>保存权限</button></div>
-</form>
-{{else}}<div class="notice">你无法修改该账号的权限。</div>{{end}}
-{{template "foot" .}}{{end}}
+{{end}}
