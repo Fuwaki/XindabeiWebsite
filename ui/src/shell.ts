@@ -23,11 +23,11 @@ export function readout(label: string, value: string, unit: string, team: string
   get('#summary').textContent = summary;
 }
 
-/** Side sheet for the menu, rules, notices and registration. */
+/** Side drawer for navigation and the fallback group picker. */
 export function setupPanel() {
   const panel = get<HTMLDialogElement>('#panel');
   const choices = get('#choices');
-  // Return moved nodes to their original parents, preserving calculator inputs.
+  // Return moved nodes to their original parents, preserving state and handlers.
   let restore: Array<() => void> = [];
   let leaving = 0;
   const clear = () => {
@@ -51,7 +51,7 @@ export function setupPanel() {
   get('.close', panel).onclick = () => panel.close();
   panel.onclick = event => {
     const box = panel.getBoundingClientRect();
-    if (event.target === panel && (event.clientX < box.left + 40 || event.clientY < box.top + 24)) panel.close();
+    if (event.target === panel && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)) panel.close();
   };
   return (title: string, ...nodes: HTMLElement[]) => {
     clear();

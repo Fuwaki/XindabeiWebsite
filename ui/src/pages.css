@@ -10,18 +10,18 @@
 .pt-name a {text-decoration:none}
 .pt-name a:hover {color:var(--red)}
 .empty {margin:1.6em 0;color:var(--muted)}
-.step {display:inline-flex;align-items:center;gap:1.2em;min-height:52px;padding:0 1.2em;background:var(--ink);color:white;font-size:16px;font-weight:850;text-decoration:none}
+.step {display:inline-flex;align-items:center;gap:1.2em;min-height:52px;padding:0 1.2em;background:var(--ink);color:var(--inverse);font-size:16px;font-weight:850;text-decoration:none}
 .step:hover {background:var(--red)}
 .pagination {display:flex;align-items:center;gap:18px;margin-top:24px}
 .btn {display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:2px solid var(--ink);font-weight:800;text-decoration:none}
-.btn:hover,.btn.primary {background:var(--ink);color:white}
-.notice,.error {padding:12px 14px;border-left:4px solid var(--ink);background:#0d0d100e;font-size:14px}
+.btn:hover,.btn.primary {background:var(--ink);color:var(--inverse)}
+.notice,.error {padding:12px 14px;border-left:4px solid var(--ink);background:rgb(var(--ink-rgb) / .055);font-size:14px}
 .error {border-color:var(--red);color:var(--red)}
 
 .profile section {max-width:760px;gap:22px}
 .profile section>.spread {justify-content:flex-end;order:9;border-top:1px solid var(--rule);padding-top:14px}
 .profile section>.spread button {border:2px solid var(--ink);padding:0 16px;font-weight:800;font-size:14px}
-.profile section>.spread button:hover {background:var(--ink);color:white}
+.profile section>.spread button:hover {background:var(--ink);color:var(--inverse)}
 .profile-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:0 28px;border-top:3px solid}
 .profile-cell {display:flex;flex-direction:column;gap:2px;padding:14px 0;border-bottom:1px solid var(--rule)}
 .profile-cell strong {font-size:19px;font-weight:850}
@@ -35,7 +35,8 @@
 .profile details form {padding:6px 0 24px}
 .fm-desk .auth-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:18px 24px;align-items:end}
 .fm-desk .auth-image {display:flex;align-items:center;gap:8px}
-.account-form section>.spread {align-items:baseline;gap:8px 20px;margin-bottom:14px;padding-right:90px}
+.account-form section>.spread {align-items:baseline;gap:8px 20px;margin-bottom:14px}
+.account-form .auth-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
 .account-form a {font-size:14px;min-height:44px;display:inline-flex;align-items:center}
 
 .docs {max-width:920px}
@@ -62,12 +63,12 @@
 .docs form.forum-act button {border:1px solid;padding:0 14px;font-weight:750}
 .docs .panel {min-width:0}
 
-@media(max-width:850px) and (max-aspect-ratio:3/2),(max-width:650px),(max-aspect-ratio:9/10) {
+@media (width <= 900px), (orientation:portrait) {
   .pt-right {display:flex;flex-wrap:wrap;max-width:none;justify-content:space-between;align-items:center;margin-top:12px}
   .poster-track {display:block}
   .pt-right a {font-size:14px;padding:12px}
   .docs .forum-search,.docs .forum-search input[type=search] {flex:1}
-  .account-form section>.spread {padding-right:0}
   .profile-grid {grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0 20px}
   .profile-cell strong {font-size:17px}
+  .account-form .auth-fields {grid-template-columns:1fr}
 }

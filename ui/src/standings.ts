@@ -3,11 +3,10 @@ import { fetchPage } from './session';
 import { get, type Surface } from './shell';
 
 type Readout = Parameters<Surface['readout']>;
-export function standings(main: HTMLElement, update: () => void, expand: () => void) {
+export function standings(update: () => void) {
   const desk = get('#standings .desk');
   const forecast = get('#forecast');
-  const heading = get<HTMLAnchorElement>('#toBoard');
-  const title = get('span', heading);
+  const title = get('#rankingTitle');
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   let stream: ReturnType<typeof mountBoard> | undefined;
   let request: AbortController | undefined;
@@ -40,7 +39,6 @@ export function standings(main: HTMLElement, update: () => void, expand: () => v
     reading = stats = undefined;
     projected = url = '';
     forecast.hidden = true;
-    heading.href = '#standings';
   }
   function replace() {
     desk.className = 'desk';
@@ -109,7 +107,6 @@ export function standings(main: HTMLElement, update: () => void, expand: () => v
     reset();
     url = path;
     title.textContent = '实时排名';
-    heading.href = url;
     void snapshot(source);
   }
   function explain(label: string, message: string, login?: string) {
@@ -125,9 +122,6 @@ export function standings(main: HTMLElement, update: () => void, expand: () => v
     }
     return desk;
   }
-  desk.addEventListener('click', event => {
-    if (main.dataset.mode !== 'board' && desk.classList.contains('board-view') && !(event.target as Element).closest('button,a')) expand();
-  });
   window.addEventListener('pagehide', close);
   window.addEventListener('pageshow', event => { if (event.persisted && url) void snapshot(); });
   return {

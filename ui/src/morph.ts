@@ -4,8 +4,8 @@ import { get } from './shell';
 // The page has one layout per mode and switches between them in a single step.
 // This keeps the switch invisible: whatever exists on both sides travels from
 // its old place, whatever is new fades in, whatever is gone fades out.
-const OVERVIEW = '#home,#home>*,#group,#instrument,#instrument>*,#meta,#actions,#links';
-const RAIL = '#toBoard,#forecast,.board-head,.neighbors button,.expanded-only,.fine,.race-board thead,.race-board tbody tr';
+const OVERVIEW = '.identity,#home,#home>*,#group,#instrument,#instrument>*,#meta,#actions,#links';
+const RAIL = '#rankingTitle,#toBoard,#forecast,.board-head,.neighbors button,.expanded-only,.fine,.race-board thead,.race-board tbody tr';
 const CELLS = ':scope>.position,:scope>.name,:scope>.members,:scope>.finish,:scope>.delta,:scope>.score';
 
 interface Shot { x: number; y: number; width: number; size: number; alpha: number; text: string; display: string }
@@ -106,7 +106,7 @@ export function createMorph(main: HTMLElement) {
     const arriving = new Set<Element>();
     for (const [el, now] of after) {
       if (el.parentElement && arriving.has(el.parentElement)) continue;
-      const old = ghost && el !== get('#toBoard') && rail.contains(el) ? undefined : before.get(el);
+      const old = ghost && !el.closest('.ranking-header') && rail.contains(el) ? undefined : before.get(el);
       if (!old) {
         arriving.add(el);
         items.push({el, dx: 0, dy: el.localName === 'td' ? 0 : 10, k: 1, from: 0, late: overview.contains(el)});
